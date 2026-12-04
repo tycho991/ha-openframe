@@ -302,3 +302,68 @@ test("the hide texts exist in both languages", () => {
   }
   assert.equal(strings("de").hidden, "Foto ausgeblendet");
 });
+
+// -- Link to the web UI ----------------------------------------------------------------------
+
+test("Link to the web UI › Open the web UI: the URL from the device", () => {
+  const { webUi } = cardState(hass(), config).buttons;
+  assert.deepEqual(webUi, {
+    shown: true,
+    enabled: true,
+    url: "http://192.168.100.215:8080/",
+    label: "Open web UI",
+  });
+});
+
+test("Link to the web UI › Address changed: a changed device entry changes the URL", () => {
+  const h = hass((c) => (c.devices[DEVICE].configuration_url = "http://192.168.100.216:8080/"));
+  assert.equal(cardState(h, config).buttons.webUi.url, "http://192.168.100.216:8080/");
+});
+
+test("Link to the web UI › User without administrator rights", () => {
+  const h = hass((c) => (c.user = { id: "u2", name: "User", is_admin: false }));
+  assert.equal(cardState(h, config).buttons.webUi.shown, true);
+});
+
+test("Link to the web UI › Frame unreachable: hidden with the other buttons", () => {
+  const h = hass((c) => {
+    for (const id of Object.keys(c.states)) {
+      setState(c, id, "unavailable");
+    }
+  });
+  assert.equal(cardState(h, config).buttons, null);
+});
+
+test("Link to the web UI › Option off", () => {
+  const state = cardState(hass(), { ...config, show_web_ui_link: false });
+  assert.equal(state.buttons.webUi.shown, false);
+});
+
+test("Link to the web UI: hidden without an HTTP address on the device", () => {
+  for (const value of [undefined, null, "", "not a url", "javascript:alert(1)", "ftp://frame/"]) {
+    const h = hass((c) => {
+      if (value === undefined) {
+        delete c.devices[DEVICE].configuration_url;
+      } else {
+        c.devices[DEVICE].configuration_url = value;
+      }
+    });
+    const { webUi } = cardState(h, config).buttons;
+    assert.equal(webUi.shown, false, String(value));
+    assert.equal(webUi.url, null, String(value));
+  }
+});
+
+test("Link to the web UI: an IPv6 address stays in brackets", () => {
+  const h = hass((c) => (c.devices[DEVICE].configuration_url = "http://[fd00::215]:8080/"));
+  assert.equal(cardState(h, config).buttons.webUi.url, "http://[fd00::215]:8080/");
+});
+
+test("Link to the web UI: the option and the texts in both languages", () => {
+  const option = editorSchema().find((field) => field.name === "show_web_ui_link");
+  assert.equal(option.default, true);
+  assert.deepEqual(option.selector, { boolean: {} });
+  assert.equal(editorLabel("show_web_ui_link", "en"), "Show link to the web UI");
+  assert.equal(editorLabel("show_web_ui_link", "de"), "Link zur Weboberfläche anzeigen");
+  assert.equal(strings("de").webUi, "Weboberfläche öffnen");
+});

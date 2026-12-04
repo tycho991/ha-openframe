@@ -69,17 +69,24 @@ Assistant revokes its pairing on the frame.
 The integration brings a dashboard card along and loads it by itself; no resource needs to be
 added. It shows the photo on screen in the frame's shape, dimmed with "Display off" while the
 display is off, badges for "Paused", "Safe mode" and "Unavailable", the caption of the photo, and
-buttons for previous, play/pause, next and the display. Previous and next are disabled while the
-display is off; the display button is hidden while the frame can neither switch nor dim its display.
+buttons for previous, play/pause, next and the display, and a button that opens the frame's web UI
+in a new tab. Previous and next are disabled while the display is off; the display button is hidden
+while the frame can neither switch nor dim its display.
+
+The web UI button opens the frame's local address, the one Home Assistant uses for it, and nothing
+more: it carries no token. A browser that is not yet paired with the frame shows the frame's
+pairing dialog, as when the address is typed in. The link works only where the browser reaches the
+frame's network, not on a dashboard opened from outside the home.
 
 Add it in a dashboard's edit mode with Add card › By card › openframe. Its editor offers the frame,
-a title and whether to show the caption. In YAML:
+a title, whether to show the caption and whether to show the web UI button. In YAML:
 
 ```yaml
 type: custom:openframe-card
 device_id: 0123456789abcdef0123456789abcdef
 title: Hall
 show_caption: false
+show_web_ui_link: false
 ```
 
 | Option | Default | Meaning |
@@ -87,6 +94,7 @@ show_caption: false
 | `device_id` | the first frame | The frame's device; the editor fills it in, and the device page's URL ends with it. |
 | `title` | the device's name | The card's title. |
 | `show_caption` | `true` | Show the comment or file name of the photo and its album below the photo. |
+| `show_web_ui_link` | `true` | Show the button that opens the frame's web UI. |
 
 After an update of the integration, reload the page in the browser once to get the new card.
 

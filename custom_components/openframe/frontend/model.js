@@ -36,6 +36,8 @@ const STRINGS = {
     frame: "Frame",
     title: "Title",
     showCaption: "Show caption",
+    showWebUiLink: "Show link to the web UI",
+    webUi: "Open web UI",
     pickerDescription: "The photo on screen and the controls of a frame.",
     crop: "Choose section",
     cropTitle: "Photo section",
@@ -69,6 +71,8 @@ const STRINGS = {
     frame: "Rahmen",
     title: "Titel",
     showCaption: "Bildunterschrift anzeigen",
+    showWebUiLink: "Link zur Weboberfläche anzeigen",
+    webUi: "Weboberfläche öffnen",
     pickerDescription: "Das angezeigte Foto und die Bedienung eines Rahmens.",
     crop: "Ausschnitt wählen",
     cropTitle: "Fotoausschnitt",
@@ -141,6 +145,20 @@ export function frameDevices(hass) {
 function deviceName(hass, deviceId) {
   const device = hass?.devices?.[deviceId];
   return device?.name_by_user || device?.name || "";
+}
+
+/** The frame's web UI: the device's `configuration_url` if it is an HTTP(S) URL, else null. */
+function webUiUrl(hass, deviceId) {
+  const value = hass?.devices?.[deviceId]?.configuration_url;
+  if (typeof value !== "string") {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 const ABSENT = new Set(["unavailable", "unknown"]);
@@ -235,6 +253,9 @@ export function cardState(hass, config) {
       on: !displayOff,
       label: displayOff ? text.switchOn : text.switchOff,
     },
+    // A plain link to the frame's address, for every user: a browser that is not paired sees the
+    // frame's pairing dialog
+    webUi: webUiButton(hass, deviceId, config, text),
   };
 
   return {
@@ -250,6 +271,17 @@ export function cardState(hass, config) {
     // Changing photos is for administrators, and only while a photo is on screen and the frame is
     // itself
     tools: photoTools(Boolean(photo) && !safeMode && hass.user?.is_admin === true, text),
+  };
+}
+
+/** The button that opens the frame's web UI in a new tab. */
+function webUiButton(hass, deviceId, config, text) {
+  const url = webUiUrl(hass, deviceId);
+  return {
+    shown: config.show_web_ui_link !== false && url !== null,
+    enabled: true,
+    url,
+    label: text.webUi,
   };
 }
 
@@ -276,17 +308,28 @@ export function action(name, buttons) {
   }
 }
 
-/** The editor's form: a device picker limited to openframe, the title and the caption switch. */
+/**
+ * The editor's form: a device picker limited to openframe, the title, and the switches for the
+ * caption and the web UI link.
+ */
 export function editorSchema() {
   return [
     { name: "device_id", required: true, selector: { device: { integration: DOMAIN } } },
     { name: "title", selector: { text: {} } },
     { name: "show_caption", default: true, selector: { boolean: {} } },
+    { name: "show_web_ui_link", default: true, selector: { boolean: {} } },
   ];
 }
 
 /** The editor's label of a form field. */
 export function editorLabel(name, language) {
   const text = strings(language);
-  return { device_id: text.frame, title: text.title, show_caption: text.showCaption }[name] ?? name;
+  return (
+    {
+      device_id: text.frame,
+      title: text.title,
+      show_caption: text.showCaption,
+      show_web_ui_link: text.showWebUiLink,
+    }[name] ?? name
+  );
 }
