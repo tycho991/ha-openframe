@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/tycho991/ha-openframe/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### Features
+
+* link to the frame's web UI on the dashboard card ([#29](https://github.com/tycho991/ha-openframe/issues/29)) ([934c4f4](https://github.com/tycho991/ha-openframe/commit/934c4f4324a35a02e8e886c57d55f2202e544d9a))
+
 ## [0.4.0](https://github.com/tycho991/ha-openframe/compare/v0.3.2...v0.4.0) (2026-11-16)
 
 
