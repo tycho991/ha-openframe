@@ -21,6 +21,7 @@ const ICONS = {
   displayOff: "mdi:monitor-off",
   crop: "mdi:crop",
   hide: "mdi:eye-off",
+  webUi: "mdi:open-in-new",
 };
 
 // Shown in a button when the frontend's `ha-icon` is not defined
@@ -33,6 +34,7 @@ const FALLBACK = {
   [ICONS.displayOff]: "☾",
   [ICONS.crop]: "⛶",
   [ICONS.hide]: "⊘",
+  [ICONS.webUi]: "↗",
 };
 
 // Seconds the card says "Photo hidden"
@@ -83,14 +85,15 @@ const STYLE = `
   .caption div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .album { color: var(--secondary-text-color); font-size: 0.9em; }
   .controls { display: flex; justify-content: space-around; padding: 8px; gap: 4px; }
-  button {
+  button, .link {
     width: 48px; height: 48px; border: none; border-radius: 50%; padding: 0; cursor: pointer;
     background: none; color: var(--primary-text-color); font-size: 22px;
     display: flex; align-items: center; justify-content: center;
     --mdc-icon-size: 28px;
   }
-  button:hover:not(:disabled) { background: rgba(127, 127, 127, 0.15); }
-  button:focus-visible { outline: 2px solid var(--primary-color); }
+  .link { flex: none; text-decoration: none; }
+  button:hover:not(:disabled), .link:hover { background: rgba(127, 127, 127, 0.15); }
+  button:focus-visible, .link:focus-visible { outline: 2px solid var(--primary-color); }
   button:disabled { opacity: 0.35; cursor: default; }
   .error { padding: 16px; color: var(--error-color, #db4437); }
 `;
@@ -161,6 +164,7 @@ class OpenframeCard extends HTMLElement {
             <button data-action="playPause"></button>
             <button data-action="next"></button>
             <button data-action="display"></button>
+            <a class="link" data-action="webUi" target="_blank" rel="noopener noreferrer"></a>
           </div>
         </div>
       </ha-card>`;
@@ -240,30 +244,49 @@ class OpenframeCard extends HTMLElement {
     const controls = root.querySelector(".controls");
     controls.hidden = state.buttons === null;
     if (state.buttons) {
-      const { previous, playPause, next, display } = state.buttons;
+      const { previous, playPause, next, display, webUi } = state.buttons;
       this._button("previous", previous, ICONS.previous);
       this._button("playPause", playPause, playPause.playing ? ICONS.pause : ICONS.play);
       this._button("next", next, ICONS.next);
       this._button("display", display, display.on ? ICONS.displayOff : ICONS.displayOn);
+      this._link("webUi", webUi, ICONS.webUi);
     }
   }
 
   _button(name, model, icon) {
     const button = this.shadowRoot.querySelector(`button[data-action="${name}"]`);
-    button.hidden = !model.shown;
     button.disabled = !model.enabled;
-    button.title = model.label;
-    button.setAttribute("aria-label", model.label);
-    if (button.dataset.icon === icon) {
+    this._control(button, model, icon);
+  }
+
+  /**
+   * A link with a button's look, so that middle-click, long press and the companion app handle it
+   * as any link.
+   */
+  _link(name, model, icon) {
+    const link = this.shadowRoot.querySelector(`a[data-action="${name}"]`);
+    if (model.url) {
+      link.href = model.url;
+    } else {
+      link.removeAttribute("href");
+    }
+    this._control(link, model, icon);
+  }
+
+  _control(element, model, icon) {
+    element.hidden = !model.shown;
+    element.title = model.label;
+    element.setAttribute("aria-label", model.label);
+    if (element.dataset.icon === icon) {
       return;
     }
-    button.dataset.icon = icon;
+    element.dataset.icon = icon;
     if (customElements.get("ha-icon")) {
-      const element = document.createElement("ha-icon");
-      element.setAttribute("icon", icon);
-      button.replaceChildren(element);
+      const iconElement = document.createElement("ha-icon");
+      iconElement.setAttribute("icon", icon);
+      element.replaceChildren(iconElement);
     } else {
-      button.textContent = FALLBACK[icon];
+      element.textContent = FALLBACK[icon];
     }
   }
 
@@ -397,7 +420,7 @@ class OpenframeCardEditor extends HTMLElement {
     const language = languageOf(this._hass);
     this._form.hass = this._hass;
     this._form.schema = editorSchema();
-    this._form.data = { show_caption: true, ...this._config };
+    this._form.data = { show_caption: true, show_web_ui_link: true, ...this._config };
     this._form.computeLabel = (field) => editorLabel(field.name, language);
   }
 }
