@@ -29,9 +29,9 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
 
 ## 4. Documentation and checks
 
-- [ ] 4.1 README: the two actions with a YAML example that copies one frame's week to another, and the week plan on
+- [x] 4.1 README: the two actions with a YAML example that copies one frame's week to another, and the week plan on
   the card.
-- [ ] 4.2 `uv run ruff check`, `uv run ruff format --check`, `uv run pytest`, `node --test 'tests/frontend/*.test.mjs'`
+- [x] 4.2 `uv run ruff check`, `uv run ruff format --check`, `uv run pytest`, `node --test 'tests/frontend/*.test.mjs'`
   are green, and `openspec validate weekly-display-schedule` ends with exit 0 and without warnings.
 - [ ] 4.3 Device row in the private device checklist: on the owner's Home Assistant, the card's week plan saves a week
   to a frame, and the frame switches by it.

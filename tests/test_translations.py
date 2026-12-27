@@ -19,11 +19,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.openframe import PLATFORMS
 from custom_components.openframe.const import DOMAIN
-from tests.conftest import mock_entry, tick
+from tests.conftest import OTHER_ID, mock_entry, tick
 from tests.fake_frame import FRAME_ID, FakeFrame
+from tests.test_services import device_id
 
 # The placeholder device ID of the README's examples
 EXAMPLE_DEVICE_ID = "0123456789abcdef0123456789abcdef"
+OTHER_DEVICE_ID = "fedcba9876543210fedcba9876543210"
 JPEG = b"\xff\xd8\xff\xe0 a snapshot"
 
 ROOT = Path(__file__).parent.parent
@@ -152,3 +154,30 @@ async def test_readme_photo_examples_run(
     await hass.async_block_till_done()
     [visitor] = [p for p in frame.photos if p.album == "visitors"]
     assert re.fullmatch(r"visitors/door_\d{8}_\d{6}\.jpg", visitor.path)
+
+
+async def test_readme_display_schedule_examples_run(
+    hass: HomeAssistant, frame: FakeFrame, entry: MockConfigEntry, other: FakeFrame
+) -> None:
+    """The display schedule examples of the README: the script copies one frame's week to the
+    other, and the full week is accepted as it stands."""
+    source, target = device_id(hass), device_id(hass, OTHER_ID)
+    copy, full = yaml_blocks("Display schedule actions")
+    full_call = yaml.safe_load(full)
+    frame.settings["displaySchedule"]["week"] = full_call["data"]["week"]
+
+    text = copy.replace(EXAMPLE_DEVICE_ID, source).replace(OTHER_DEVICE_ID, target)
+    assert await async_setup_component(hass, "script", yaml.safe_load(text))
+    await hass.services.async_call("script", "copy_frame_week", blocking=True)
+    assert other.settings["displaySchedule"]["week"] == full_call["data"]["week"]
+
+    other.settings["displaySchedule"]["enabled"] = False
+    other.settings["displaySchedule"]["week"] = frame.settings["displaySchedule"]["week"] | {
+        "sunday": {"windows": ["10:00-20:00"], "dim": None}
+    }
+    domain, service = full_call["action"].split(".")
+    await hass.services.async_call(
+        domain, service, full_call["data"], target={"device_id": target}, blocking=True
+    )
+    assert other.settings["displaySchedule"]["week"] == full_call["data"]["week"]
+    assert other.settings["displaySchedule"]["enabled"] is True
