@@ -116,7 +116,8 @@ describe("Editing the week on the card", () => {
     const d = day(["06:00-08:00", "17:00-22:00"]);
     assert.deepEqual(setBlockTimes(d, 0, "06:40", "08:00").windows, ["06:40-08:00", "17:00-22:00"]);
     assert.deepEqual(setBlockTimes(d, 1, "22:00", "00:00").windows, ["06:00-08:00", "22:00-24:00"]);
-    assert.equal(setBlockTimes(d, 0, "09:00", "08:00"), d);
+    assert.equal(setBlockTimes(d, 0, "09:00", "08:00"), null);
+    assert.equal(setBlockTimes(d, 0, "", "08:00"), null);
   });
 
   test("New block by double click", () => {
@@ -133,6 +134,12 @@ describe("Editing the week on the card", () => {
 
   test("Delete", () => {
     assert.deepEqual(removeBlock(day(["06:00-08:00", "17:00-22:00"]), 0).windows, ["17:00-22:00"]);
+  });
+
+  test("The last block takes the dim time with it", () => {
+    const d = { windows: ["06:00-08:00", "17:00-22:00"], dim: "20:00" };
+    assert.deepEqual(removeBlock(d, 0), { windows: ["17:00-22:00"], dim: "20:00" });
+    assert.deepEqual(removeBlock(removeBlock(d, 0), 0), { windows: [], dim: null });
   });
 
   test("Keyboard", () => {

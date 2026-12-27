@@ -64,6 +64,11 @@ delete, copy), tested with `node --test` on the same cases; `week-editor.js` dra
 key events. The card shows the button only for `hass.user.is_admin` and while the frame is available. Save calls
 `openframe.set_display_schedule` through `callService` with the card's device as target.
 
+A press becomes a drag from 4 pixels on, and `touch-action: pan-y` leaves vertical swipes to the dialog. Times that
+give no block are kept as typed beside the week, not in it, so the edited week always holds valid windows. A change of
+a time field redraws only the grid and the messages: browsers report a change after each typed digit, and a new field
+would lose the place in it.
+
 ## Risks / Trade-offs
 
 - [Two copies of the rules (Python and JavaScript) drift from openframe] → both use the contract's limit; their

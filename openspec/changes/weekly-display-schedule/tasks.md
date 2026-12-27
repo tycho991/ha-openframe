@@ -27,6 +27,10 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
   `node --test 'tests/frontend/*.test.mjs'`; in a Home Assistant test instance: open, drag, copy, save, discard, the
   notice after a change in the web UI, today's row in the frame's zone, and the dialog at 360 pixels.
 
+- [x] 3.3 Drag threshold, swipe over a block, typed times that give no block and the last block's dim time, as openframe's
+  change `unlisted-folders-and-week-grid-fixes` corrects them in the web UI. Verify: `node --test` cases for the model;
+  in Chromium: every scenario of the three requirements, and a time typed digit by digit.
+
 ## 4. Documentation and checks
 
 - [x] 4.1 README: the two actions with a YAML example that copies one frame's week to another, and the week plan on

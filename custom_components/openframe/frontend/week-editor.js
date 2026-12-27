@@ -34,6 +34,8 @@ import {
 
 // Pixels at each end of a block that change its start or end instead of moving it
 const EDGE = 10;
+// Pixels to the side from which a press on a block becomes a drag
+const DRAG_MIN = 4;
 
 const STYLE = `
   [hidden] { display: none !important; }
@@ -85,7 +87,7 @@ const STYLE = `
   .inactive .block { opacity: 0.55; }
   .block {
     position: absolute; top: 4px; bottom: 4px; min-width: 12px; min-height: 0; padding: 0; margin: 0;
-    border: 1px solid var(--accent); border-radius: 6px; cursor: grab; touch-action: none;
+    border: 1px solid var(--accent); border-radius: 6px; cursor: grab; touch-action: pan-y;
     background: color-mix(in srgb, var(--accent) 45%, transparent);
   }
   .block.selected {
@@ -139,6 +141,8 @@ class OpenframeWeekEditor extends HTMLElement {
     this._selected = null;
     this._copyTo = [];
     this._drag = null;
+    // The times as typed while they give no block, see _draft
+    this._typed = null;
     this._error = null;
     this._saving = false;
   }
@@ -218,6 +222,7 @@ class OpenframeWeekEditor extends HTMLElement {
 
   _change(state, { clearError = false } = {}) {
     this._state = state;
+    this._typed = null;
     if (clearError) {
       this._error = null;
     }
@@ -228,9 +233,28 @@ class OpenframeWeekEditor extends HTMLElement {
     this._state = { ...this._state, edited: { ...this._state.edited, [day]: next } };
   }
 
+  /**
+   * The typed start and end that give no block, for the selected block; any other change of the
+   * block or the selection makes them void.
+   */
+  _draft() {
+    const typed = this._typed;
+    const selected = this._selected;
+    return typed &&
+      selected?.day === typed.day &&
+      selected.index === typed.index &&
+      this._state.edited[typed.day].windows[typed.index] === typed.window
+      ? typed
+      : null;
+  }
+
   // -- Drawing --------------------------------------------------------------------------------
 
-  _render() {
+  /**
+   * Draws the dialog. With `keepFields` the time fields stay as they are: browsers report a change
+   * after each typed digit, and a new field would lose the place in it.
+   */
+  _render({ keepFields = false } = {}) {
     const text = this._text;
     const content = this._content;
     const state = this._state;
@@ -246,13 +270,41 @@ class OpenframeWeekEditor extends HTMLElement {
       save.hidden = discardButton.hidden = true;
       return;
     }
-    const dirty = unsaved(state);
-    save.hidden = discardButton.hidden = !dirty;
-    save.disabled = this._saving || !canSave(state);
+    const draft = this._draft();
+    this._typed = draft;
+    save.hidden = discardButton.hidden = !unsaved(state) && !draft;
+    save.disabled = this._saving || !canSave(state) || draft !== null;
     discardButton.disabled = this._saving;
 
     const focused = this.shadowRoot.activeElement;
     const focusKey = focused?.dataset?.focusKey;
+    const panel = keepFields ? content.querySelector(".panel") : null;
+    if (!panel) {
+      this._renderFrame(content);
+    }
+    const notice = content.querySelector(".notice");
+    notice.hidden = !state.pending;
+    content.querySelector(".inactive-hint").textContent =
+      this._info?.enabled === false ? text.weekInactive : "";
+    this._renderGrid(content.querySelector(".grid"));
+    const check = checkWeek(state.edited);
+    const weekError = content.querySelector(".week-error");
+    const general = this._error && !this._error.day ? this._error.message : null;
+    weekError.textContent = [check.empty ? text.weekEmpty : null, general].filter(Boolean).join(" ");
+    weekError.hidden = !weekError.textContent;
+    if (!panel) {
+      this._renderPanel(content.querySelector(".panel"));
+    }
+    this._renderTimes();
+    this._renderNow();
+    if (focusKey && !focused.isConnected) {
+      this.shadowRoot.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
+    }
+  }
+
+  /** The parts of the dialog that `_render` fills. */
+  _renderFrame(content) {
+    const text = this._text;
     content.innerHTML = `
       <div class="head"><span class="now"></span><span class="hint inactive-hint"></span></div>
       <div class="notice" role="status" hidden>
@@ -263,25 +315,11 @@ class OpenframeWeekEditor extends HTMLElement {
       <p class="hint">${text.weekHint}</p>
       <div class="panel"></div>`;
     const notice = content.querySelector(".notice");
-    notice.hidden = !state.pending;
     notice.querySelector("p").textContent = text.weekChanged;
     const load = notice.querySelector("button");
     load.textContent = text.weekLoad;
     load.addEventListener("click", () => this._change(loadPending(this._state), { clearError: true }));
-    content.querySelector(".inactive-hint").textContent =
-      this._info?.enabled === false ? text.weekInactive : "";
     content.querySelector(".grid").setAttribute("aria-label", text.weekTitle);
-    this._renderGrid(content.querySelector(".grid"));
-    const check = checkWeek(state.edited);
-    const weekError = content.querySelector(".week-error");
-    const general = this._error && !this._error.day ? this._error.message : null;
-    weekError.textContent = [check.empty ? text.weekEmpty : null, general].filter(Boolean).join(" ");
-    weekError.hidden = !weekError.textContent;
-    this._renderPanel(content.querySelector(".panel"));
-    this._renderNow();
-    if (focusKey) {
-      this.shadowRoot.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
-    }
   }
 
   _showDim() {
@@ -304,6 +342,7 @@ class OpenframeWeekEditor extends HTMLElement {
   _renderGrid(grid) {
     const state = this._state;
     const check = checkWeek(state.edited);
+    grid.replaceChildren();
     const axis = document.createElement("div");
     axis.className = "axis";
     axis.setAttribute("aria-hidden", "true");
@@ -368,7 +407,7 @@ class OpenframeWeekEditor extends HTMLElement {
     button.addEventListener("pointerdown", (e) => this._pointerDown(e, key, index, block));
     button.addEventListener("pointermove", (e) => this._pointerMove(e, button));
     button.addEventListener("pointerup", (e) => this._pointerUp(e));
-    button.addEventListener("pointercancel", (e) => this._pointerUp(e));
+    button.addEventListener("pointercancel", () => this._pointerCancel());
     button.addEventListener("focus", () => {
       if (!isSelected && !this._drag) {
         this._select(key, index);
@@ -454,11 +493,6 @@ class OpenframeWeekEditor extends HTMLElement {
     const name = this._names[day].long;
     const title = document.createElement("span");
     title.className = "panel-title";
-    title.textContent = fill(text.weekBlock, {
-      day: name,
-      start: formatTime(block.start),
-      end: formatTime(block.end),
-    });
     const fields = document.createElement("div");
     fields.className = "fields";
     const field = (id, label, value, onChange) => {
@@ -476,19 +510,20 @@ class OpenframeWeekEditor extends HTMLElement {
       wrap.append(labelElement, input);
       fields.append(wrap);
     };
-    field("w-start", text.weekStart, fieldTime(block.start), (value) => {
-      this._setDay(day, setBlockTimes(this._state.edited[day], index, value, fieldTime(block.end)));
-      this._render();
-    });
-    field("w-end", text.weekEnd, fieldTime(block.end), (value) => {
-      this._setDay(day, setBlockTimes(this._state.edited[day], index, fieldTime(block.start), value));
-      this._render();
-    });
+    const draft = this._draft();
+    const typeTime = () =>
+      this._typeTime(day, index, panel.querySelector("#w-start").value, panel.querySelector("#w-end").value);
+    field("w-start", text.weekStart, draft?.start ?? fieldTime(block.start), typeTime);
+    field("w-end", text.weekEnd, draft?.end ?? fieldTime(block.end), typeTime);
+    const timesError = document.createElement("p");
+    timesError.id = "w-times-error";
+    timesError.className = "error times-error";
+    timesError.setAttribute("role", "alert");
     if (this._showDim()) {
       field("w-dim", fill(text.weekDim, { day: name }), this._state.edited[day].dim ?? "", (value) => {
         // Empty for no dimming: the frame stores null
         this._setDay(day, { ...this._state.edited[day], dim: value || null });
-        this._render();
+        this._render({ keepFields: true });
       });
     }
     const remove = document.createElement("button");
@@ -534,7 +569,35 @@ class OpenframeWeekEditor extends HTMLElement {
       this._change({ ...this._state, edited });
     });
     copy.append(legend, days, copyButton);
-    panel.replaceChildren(title, fields, remove, copy);
+    panel.replaceChildren(title, fields, timesError, remove, copy);
+  }
+
+  /** The selected block's title, and the message at its time fields while they give no block. */
+  _renderTimes() {
+    const title = this._content.querySelector(".panel-title");
+    if (!title) {
+      return;
+    }
+    const { day, index } = this._selected;
+    const block = parseWindow(this._state.edited[day].windows[index]);
+    title.textContent = fill(this._text.weekBlock, {
+      day: this._names[day].long,
+      start: formatTime(block.start),
+      end: formatTime(block.end),
+    });
+    const draft = this._draft();
+    const error = this._content.querySelector(".times-error");
+    error.hidden = !draft;
+    error.textContent = draft ? this._text.weekProblemTimes : "";
+    for (const input of this._content.querySelectorAll("#w-start, #w-end")) {
+      if (draft) {
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", error.id);
+      } else {
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
+      }
+    }
   }
 
   // -- Editing --------------------------------------------------------------------------------
@@ -560,6 +623,8 @@ class OpenframeWeekEditor extends HTMLElement {
       day,
       index,
       origin: block,
+      before: this._state.edited[day],
+      moved: false,
       x: event.clientX,
       width: target.parentElement.getBoundingClientRect().width,
       mode,
@@ -588,6 +653,15 @@ class OpenframeWeekEditor extends HTMLElement {
     if (!drag || drag.width === 0) {
       return;
     }
+    if (Math.abs(event.clientX - drag.x) < DRAG_MIN) {
+      // Back where it began: the times from before, which need not lie on a quarter hour
+      if (drag.moved) {
+        this._setDay(drag.day, drag.before);
+        this._placeBlock(button, drag.day, drag.origin);
+      }
+      return;
+    }
+    drag.moved = true;
     const delta = ((event.clientX - drag.x) / drag.width) * DAY_MINUTES;
     const day = this._state.edited[drag.day];
     const next =
@@ -605,6 +679,29 @@ class OpenframeWeekEditor extends HTMLElement {
     event.currentTarget.releasePointerCapture?.(event.pointerId);
     this._drag = null;
     this._render();
+  }
+
+  /** The browser took the pointer, for example to scroll the dialog: the drag did not happen. */
+  _pointerCancel() {
+    if (!this._drag) {
+      return;
+    }
+    if (this._drag.moved) {
+      this._setDay(this._drag.day, this._drag.before);
+    }
+    this._drag = null;
+    this._render();
+  }
+
+  /** A time field changed: both give a block, or both stay as typed with a message. */
+  _typeTime(day, index, start, end) {
+    const current = this._state.edited[day];
+    const next = setBlockTimes(current, index, start, end);
+    this._typed = next ? null : { day, index, window: current.windows[index], start, end };
+    if (next) {
+      this._setDay(day, next);
+    }
+    this._render({ keepFields: true });
   }
 
   _keyDown(event, day, index) {
@@ -643,7 +740,7 @@ class OpenframeWeekEditor extends HTMLElement {
   }
 
   async _save() {
-    if (!canSave(this._state)) {
+    if (!canSave(this._state) || this._draft()) {
       return;
     }
     this._saving = true;
