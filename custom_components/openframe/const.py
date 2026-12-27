@@ -17,3 +17,10 @@ API_VERSION: Final = 1
 
 # openframe's photo ID: the source and the SHA-1 of the photo's path
 PHOTO_ID_PATTERN: Final = r"^[a-z][a-z0-9]*-[0-9a-f]{40}$"
+
+# openframe's limit of on windows per day of the display schedule; a test compares it with the
+# contract's limits fixture
+WEEK_WINDOWS_MAX: Final = 4
+
+# The first openframe release with the week of the display schedule
+WEEK_OPENFRAME_VERSION: Final = "0.22.0"

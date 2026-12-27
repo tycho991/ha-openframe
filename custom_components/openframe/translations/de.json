@@ -325,6 +325,51 @@
     },
     "crop_or_reset": {
       "message": "Gib x, y und Zoom für einen Ausschnitt an, oder „Zurücksetzen“, um ihn zu entfernen."
+    },
+    "week_format": {
+      "message": "Die Woche muss die Tage monday bis sunday enthalten."
+    },
+    "week_unknown_day": {
+      "message": "Unbekannter Tag {day} in der Woche. Erlaubt sind monday, tuesday, wednesday, thursday, friday, saturday und sunday."
+    },
+    "week_day_missing": {
+      "message": "In der Woche fehlt {day}. Jeder Tag wird gebraucht; ein Tag ohne Ein-Zeiten ist windows: []."
+    },
+    "week_day_format": {
+      "message": "{day} muss windows enthalten, eine Liste von Ein-Zeiten, und darf dim enthalten, eine Zeit oder null."
+    },
+    "week_window_format": {
+      "message": "Ungültige Ein-Zeit {window} am {day}. Erwartet wird HH:MM-HH:MM, z. B. 06:30-07:15; das Ende darf 24:00 sein."
+    },
+    "week_window_order": {
+      "message": "Die Ein-Zeit {window} am {day} beginnt und endet zur selben Zeit."
+    },
+    "week_window_across_midnight": {
+      "message": "Die Ein-Zeit {window} am {day} endet vor ihrem Beginn. Über Mitternacht geht es mit {start}-24:00 an diesem Tag und 00:00-{end} am nächsten."
+    },
+    "week_too_many_windows": {
+      "message": "{day} hat mehr als {max} Ein-Zeiten."
+    },
+    "week_windows_overlap": {
+      "message": "Ein-Zeiten am {day} überschneiden sich. Sie dürfen aneinanderstoßen, sich aber nicht überschneiden."
+    },
+    "week_without_window": {
+      "message": "Die Woche braucht mindestens eine Ein-Zeit."
+    },
+    "week_dim_format": {
+      "message": "Ungültige Dimmzeit {dim} am {day}. Erwartet wird HH:MM oder null."
+    },
+    "week_dim_outside_window": {
+      "message": "Die Dimmzeit {dim} am {day} liegt außerhalb der Ein-Zeiten des Tages. Sie muss nach dem Beginn und vor dem Ende einer davon liegen."
+    },
+    "week_needs_newer_frame": {
+      "message": "Der Rahmen hat noch keinen Wochenplan: Aktualisiere openframe darauf auf {version} oder neuer."
+    },
+    "get_display_schedule_failed": {
+      "message": "Der Anzeigezeitplan konnte nicht gelesen werden: {errors}"
+    },
+    "set_display_schedule_failed": {
+      "message": "Die Woche konnte nicht ersetzt werden: {errors}"
     }
   },
   "issues": {
@@ -423,6 +468,24 @@
         "hidden": {
           "name": "Ausgeblendet",
           "description": "An blendet das Album aus, aus blendet es wieder ein."
+        }
+      }
+    },
+    "get_display_schedule": {
+      "name": "Anzeigezeitplan lesen",
+      "description": "Liest von jedem gewählten Rahmen, ob sein Anzeigezeitplan an ist, und seine Woche: die Ein-Zeiten und die Dimmzeit jedes Tages."
+    },
+    "set_display_schedule": {
+      "name": "Anzeigezeitplan setzen",
+      "description": "Ersetzt die ganze Woche des Anzeigezeitplans jedes gewählten Rahmens und gibt die Woche jedes Rahmens vor der Änderung zurück. Die Ausgabe von „Anzeigezeitplan lesen“ ist eine gültige Eingabe.",
+      "fields": {
+        "week": {
+          "name": "Woche",
+          "description": "Die Tage monday bis sunday, jeder mit windows, einer Liste von Ein-Zeiten als HH:MM-HH:MM (höchstens vier, das Ende darf 24:00 sein), und dim, der Zeit, ab der das Display im Dimmmodus fixed dimmt, oder null."
+        },
+        "enabled": {
+          "name": "Eingeschaltet",
+          "description": "Schaltet den Zeitplan zugleich ein oder aus. Ohne bleibt der Schalter, wie er ist."
         }
       }
     }

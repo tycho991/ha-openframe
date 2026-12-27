@@ -5,15 +5,15 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
 
 ## 1. Contract
 
-- [ ] 1.1 `tools/update-contract.sh` also downloads `fixtures/limits.json`; add it to `renovate-artifacts`' allowlist;
+- [x] 1.1 `tools/update-contract.sh` also downloads `fixtures/limits.json`; add it to `renovate-artifacts`' allowlist;
   run the script with the new openframe tag in its own commit. Verify: `uv run pytest` green on the new contract; the
   CI check of the copy passes.
 
 ## 2. Actions
 
-- [ ] 2.1 `schedule.py`: the rules of the week (design decision 2), with the limit in `const.py` and a test that it
+- [x] 2.1 `schedule.py`: the rules of the week (design decision 2), with the limit in `const.py` and a test that it
   equals the contract's. Verify: tests for every scenario of "Checking the week before sending" and "Day missing".
-- [ ] 2.2 `services.py`, `services.yaml`, translations: `get_display_schedule` (response only) and
+- [x] 2.2 `services.py`, `services.yaml`, translations: `get_display_schedule` (response only) and
   `set_display_schedule` (week, optional `enabled`, optional response) as admin actions with device, area and entity
   targets (design decisions 1, 3). Verify: tests against the fake frame for "Reading the week", "Replacing the week",
   "Errors of the schedule actions", "Targets and rights of the schedule actions" and "Copy to another frame".

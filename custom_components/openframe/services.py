@@ -1,5 +1,5 @@
-"""Actions on a frame's photos and albums: hide, comment, crop, delete and upload photos, hide
-albums.
+"""Actions on a frame's photos and albums (hide, comment, crop, delete and upload photos, hide
+albums) and on its display schedule (read and replace the week).
 
 The actions target frames as devices and are registered once, for administrators, automations
 and scripts. A photo action without a photo ID acts on the photo each targeted frame shows at the
@@ -9,6 +9,7 @@ moment the action runs.
 from __future__ import annotations
 
 import asyncio
+import logging
 import mimetypes
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -30,9 +31,12 @@ from homeassistant.helpers.service import (
 )
 
 from .api import OpenframeAuthError, OpenframeResponseError, UploadFile
-from .const import DOMAIN, PHOTO_ID_PATTERN
+from .const import DOMAIN, PHOTO_ID_PATTERN, WEEK_OPENFRAME_VERSION
 from .coordinator import OpenframeCoordinator
 from .entity import run_command
+from .schedule import ScheduleError, check_week
+
+_LOGGER = logging.getLogger(__name__)
 
 SET_PHOTO_HIDDEN = "set_photo_hidden"
 SET_PHOTO_COMMENT = "set_photo_comment"
@@ -40,6 +44,8 @@ SET_PHOTO_CROP = "set_photo_crop"
 DELETE_PHOTO = "delete_photo"
 UPLOAD_PHOTO = "upload_photo"
 SET_ALBUM_HIDDEN = "set_album_hidden"
+GET_DISPLAY_SCHEDULE = "get_display_schedule"
+SET_DISPLAY_SCHEDULE = "set_display_schedule"
 
 ATTR_PHOTO_ID = "photo_id"
 ATTR_HIDDEN = "hidden"
@@ -50,6 +56,8 @@ ATTR_ZOOM = "zoom"
 ATTR_RESET = "reset"
 ATTR_FILE_PATH = "file_path"
 ATTR_ALBUM = "album"
+ATTR_WEEK = "week"
+ATTR_ENABLED = "enabled"
 
 PHOTO_ID = vol.Match(PHOTO_ID_PATTERN)
 FRACTION = vol.All(vol.Coerce(float), vol.Range(min=0, max=1))
@@ -86,6 +94,15 @@ SET_ALBUM_HIDDEN_SCHEMA = vol.Schema(
         vol.Required(ATTR_HIDDEN): cv.boolean,
     }
 )
+GET_DISPLAY_SCHEDULE_SCHEMA = vol.Schema(cv.TARGET_SERVICE_FIELDS)
+# The week is checked by the rules of `schedule.py`, which name the day
+SET_DISPLAY_SCHEDULE_SCHEMA = vol.Schema(
+    {
+        **cv.TARGET_SERVICE_FIELDS,
+        vol.Required(ATTR_WEEK): object,
+        vol.Optional(ATTR_ENABLED): cv.boolean,
+    }
+)
 
 # The fields of a photo in an action's response
 RECORD_FIELDS = ("id", "album", "path", "hidden", "visible", "comment", "crop")
@@ -105,6 +122,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (DELETE_PHOTO, _delete_photo, DELETE_PHOTO_SCHEMA, SupportsResponse.NONE),
         (UPLOAD_PHOTO, _upload_photo, UPLOAD_PHOTO_SCHEMA, SupportsResponse.OPTIONAL),
         (SET_ALBUM_HIDDEN, _set_album_hidden, SET_ALBUM_HIDDEN_SCHEMA, SupportsResponse.NONE),
+        (
+            GET_DISPLAY_SCHEDULE,
+            _get_display_schedule,
+            GET_DISPLAY_SCHEDULE_SCHEMA,
+            SupportsResponse.ONLY,
+        ),
+        (
+            SET_DISPLAY_SCHEDULE,
+            _set_display_schedule,
+            SET_DISPLAY_SCHEDULE_SCHEMA,
+            SupportsResponse.OPTIONAL,
+        ),
     ]
     for name, handler, schema, supports_response in actions:
         async_register_admin_service(
@@ -169,6 +198,137 @@ async def _set_album_hidden(call: ServiceCall) -> None:
         coordinator.set_albums(albums)
 
     await _each(await _frames(call), hide)
+
+
+async def _get_display_schedule(call: ServiceCall) -> ServiceResponse:
+    hass = call.hass
+    frames = await _frames(call)
+    results = await asyncio.gather(*(_read_schedule(c) for c in frames), return_exceptions=True)
+    read: dict[str, Any] = {}
+    errors: list[tuple[OpenframeCoordinator, BaseException]] = []
+    for coordinator, result in zip(frames, results, strict=True):
+        if isinstance(result, HomeAssistantError):
+            errors.append((coordinator, result))
+        elif isinstance(result, BaseException):
+            raise result
+        else:
+            read[_device_id(hass, coordinator) or coordinator.frame_id] = result
+    if not read:
+        _raise_failed(errors, "get_display_schedule_failed")
+    return _with_failed(hass, {"frames": read}, errors)
+
+
+async def _set_display_schedule(call: ServiceCall) -> ServiceResponse:
+    hass = call.hass
+    try:
+        week = check_week(call.data[ATTR_WEEK])
+    except ScheduleError as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key=err.translation_key,
+            translation_placeholders=err.placeholders,
+        ) from err
+    patch: dict[str, Any] = {"week": week}
+    if ATTR_ENABLED in call.data:
+        patch["enabled"] = call.data[ATTR_ENABLED]
+    frames = await _frames(call)
+    # The schedule each frame had, read before the write; a frame that cannot be read is not
+    # written
+    backups: dict[str, dict[str, Any]] = {}
+
+    async def replace(coordinator: OpenframeCoordinator) -> dict[str, Any]:
+        old = await _read_schedule(coordinator)
+        backups[coordinator.frame_id] = old
+        settings = await run_command(
+            coordinator, coordinator.client.patch_settings({"displaySchedule": patch})
+        )
+        coordinator.set_settings(settings)
+        return old
+
+    results = await asyncio.gather(*(replace(c) for c in frames), return_exceptions=True)
+    previous: dict[str, Any] = {}
+    errors: list[tuple[OpenframeCoordinator, BaseException]] = []
+    for coordinator, result in zip(frames, results, strict=True):
+        if isinstance(result, HomeAssistantError):
+            errors.append((coordinator, result))
+        elif isinstance(result, BaseException):
+            raise result
+        else:
+            previous[_device_id(hass, coordinator) or coordinator.frame_id] = result
+    for coordinator, err in errors:
+        if coordinator.frame_id in backups:
+            # Home Assistant records warnings by default: the former week stays findable
+            _LOGGER.warning(
+                "Replacing the week of %s failed (%s); its week before: %s",
+                coordinator.config_entry.title,
+                _message(err),
+                backups[coordinator.frame_id]["week"],
+            )
+    # A failed action has no response: it fails only if there is no former week to hand over
+    if errors and not (call.return_response and previous):
+        _raise_failed(errors, "set_display_schedule_failed")
+    if not call.return_response:
+        return None
+    response = _with_failed(hass, {"previous": previous}, errors)
+    for coordinator, _ in errors:
+        failed = response["failed"][_device_id(hass, coordinator) or coordinator.frame_id]
+        if coordinator.frame_id in backups:
+            failed["previous"] = backups[coordinator.frame_id]
+    return response
+
+
+async def _read_schedule(coordinator: OpenframeCoordinator) -> dict[str, Any]:
+    """The frame's name, whether its schedule is on and its week, read from the frame now."""
+    # Fresh, as the coordinator's copy may be one poll behind
+    settings = await run_command(coordinator, coordinator.client.get_settings())
+    schedule = settings["displaySchedule"]
+    if "week" not in schedule:
+        # A frame before openframe's weekly schedule
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="week_needs_newer_frame",
+            translation_placeholders={"version": WEEK_OPENFRAME_VERSION},
+        )
+    return {
+        "name": coordinator.config_entry.title,
+        "enabled": schedule["enabled"],
+        "week": schedule["week"],
+    }
+
+
+def _message(err: BaseException) -> str:
+    return str(err) or getattr(err, "translation_key", None) or type(err).__name__
+
+
+def _with_failed(
+    hass: HomeAssistant,
+    response: dict[str, Any],
+    errors: list[tuple[OpenframeCoordinator, BaseException]],
+) -> dict[str, Any]:
+    """The response with the frames that failed under ``failed``, if any did."""
+    if errors:
+        response["failed"] = {
+            _device_id(hass, coordinator) or coordinator.frame_id: {
+                "name": coordinator.config_entry.title,
+                "error": _message(err),
+            }
+            for coordinator, err in errors
+        }
+    return response
+
+
+def _raise_failed(
+    errors: list[tuple[OpenframeCoordinator, BaseException]], translation_key: str
+) -> None:
+    """Fail the action with every frame's error, each naming its frame."""
+    details = "; ".join(
+        f"{coordinator.config_entry.title}: {_message(err)}" for coordinator, err in errors
+    )
+    raise HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key=translation_key,
+        translation_placeholders={"errors": details},
+    )
 
 
 # -- Shared steps ----------------------------------------------------------------------------
