@@ -22,7 +22,7 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
 
 - [x] 3.1 `websocket.py`: `openframe/subscribe_display_schedule` (design decision 4). Verify: a test that the
   subscription sends the week at once and again after the fake frame's week changed, and refuses a non-admin user.
-- [ ] 3.2 `week-model.js` with `node --test` cases from "Editing the week on the card"; `week-editor.js` and the
+- [x] 3.2 `week-model.js` with `node --test` cases from "Editing the week on the card"; `week-editor.js` and the
   "Week plan" button in `openframe-card.js`; strings in English and German in `model.js`. Verify:
   `node --test 'tests/frontend/*.test.mjs'`; in a Home Assistant test instance: open, drag, copy, save, discard, the
   notice after a change in the web UI, today's row in the frame's zone, and the dialog at 360 pixels.

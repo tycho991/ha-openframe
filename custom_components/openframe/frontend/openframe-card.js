@@ -2,6 +2,7 @@
 // What they show comes from model.js; this file only renders it and sends the button presses.
 
 import "./crop-editor.js";
+import "./week-editor.js";
 import {
   action,
   cardState,
@@ -22,6 +23,7 @@ const ICONS = {
   crop: "mdi:crop",
   hide: "mdi:eye-off",
   webUi: "mdi:open-in-new",
+  weekPlan: "mdi:calendar-clock",
 };
 
 // Shown in a button when the frontend's `ha-icon` is not defined
@@ -35,6 +37,7 @@ const FALLBACK = {
   [ICONS.crop]: "⛶",
   [ICONS.hide]: "⊘",
   [ICONS.webUi]: "↗",
+  [ICONS.weekPlan]: "◷",
 };
 
 // Seconds the card says "Photo hidden"
@@ -164,6 +167,7 @@ class OpenframeCard extends HTMLElement {
             <button data-action="playPause"></button>
             <button data-action="next"></button>
             <button data-action="display"></button>
+            <button data-action="weekPlan"></button>
             <a class="link" data-action="webUi" target="_blank" rel="noopener noreferrer"></a>
           </div>
         </div>
@@ -244,11 +248,12 @@ class OpenframeCard extends HTMLElement {
     const controls = root.querySelector(".controls");
     controls.hidden = state.buttons === null;
     if (state.buttons) {
-      const { previous, playPause, next, display, webUi } = state.buttons;
+      const { previous, playPause, next, display, weekPlan, webUi } = state.buttons;
       this._button("previous", previous, ICONS.previous);
       this._button("playPause", playPause, playPause.playing ? ICONS.pause : ICONS.play);
       this._button("next", next, ICONS.next);
       this._button("display", display, display.on ? ICONS.displayOff : ICONS.displayOn);
+      this._button("weekPlan", weekPlan, ICONS.weekPlan);
       this._link("webUi", webUi, ICONS.webUi);
     }
   }
@@ -295,6 +300,10 @@ class OpenframeCard extends HTMLElement {
       await this._openEditor();
       return;
     }
+    if (name === "weekPlan") {
+      this._openWeekPlan();
+      return;
+    }
     if (name === "hide" || name === "hideNo" || name === "hideYes") {
       await this._hide(name);
       return;
@@ -330,6 +339,18 @@ class OpenframeCard extends HTMLElement {
     const editor = document.createElement("openframe-crop-editor");
     this.shadowRoot.appendChild(editor);
     editor.open({ hass, deviceId, data, text: strings(languageOf(hass)) });
+  }
+
+  /** Opens the week plan of the frame's display schedule. */
+  _openWeekPlan() {
+    if (!this._buttons?.weekPlan.shown || !this._hass) {
+      return;
+    }
+    const hass = this._hass;
+    const language = languageOf(hass);
+    const editor = document.createElement("openframe-week-editor");
+    this.shadowRoot.appendChild(editor);
+    editor.open({ hass, deviceId: this._config.device_id, text: strings(language), language });
   }
 
   /**
