@@ -1,9 +1,13 @@
-"""WebSocket command for the card's crop editor.
+"""WebSocket commands of the card's crop editor and week plan.
 
 ``openframe/photo`` gives the editor what it needs to show exactly what the frame shows, fresh
 when it opens: the photo on screen with its size, section and presentation, a signed URL of its
 full size, the screen in its current orientation and the fill mode. It takes no photo ID: the card
 opens the editor only for the photo on screen.
+
+``openframe/subscribe_display_schedule`` sends the week plan the frame's display schedule: whether
+it is on, the dim mode, the frame's time zone and the week, at once and again whenever a poll of
+the frame changes them. The dialog sees a change made in the web UI without polling of its own.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN
-from .coordinator import OpenframeConfigEntry
+from .coordinator import FrameData, OpenframeConfigEntry
 from .entity import run_command
 from .image import screen_size
 from .image_proxy import photo_url
@@ -29,6 +33,7 @@ PHOTO_FIELDS = ("id", "album", "path", "width", "height", "version", "crop", "pr
 @callback
 def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_photo)
+    websocket_api.async_register_command(hass, websocket_subscribe_display_schedule)
 
 
 @websocket_api.require_admin
@@ -62,6 +67,49 @@ async def websocket_photo(
             "fillMode": settings["fillMode"],
         },
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "openframe/subscribe_display_schedule", "device_id": str}
+)
+@callback
+def websocket_subscribe_display_schedule(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The frame's display schedule, now and after every change."""
+    entry = _entry_of_device(hass, msg["device_id"])
+    if entry is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No openframe frame")
+        return
+    coordinator = entry.runtime_data
+    last: dict[str, Any] | None = None
+
+    @callback
+    def send() -> None:
+        nonlocal last
+        current = display_schedule(coordinator.data)
+        if current != last:
+            last = current
+            connection.send_message(websocket_api.event_message(msg["id"], current))
+
+    connection.subscriptions[msg["id"]] = coordinator.async_add_listener(send)
+    connection.send_result(msg["id"])
+    send()
+
+
+def display_schedule(data: FrameData | None) -> dict[str, Any]:
+    """What the week plan shows; the week is ``None`` before the first answer or on a frame
+    before openframe's weekly schedule."""
+    if data is None:
+        return {"enabled": None, "dimMode": None, "timeZone": None, "week": None}
+    schedule = data.settings["displaySchedule"]
+    return {
+        "enabled": schedule["enabled"],
+        "dimMode": schedule.get("dimMode", "fixed"),
+        "timeZone": data.state.get("timeZone"),
+        "week": schedule.get("week"),
+    }
 
 
 def _entry_of_device(hass: HomeAssistant, device_id: str) -> OpenframeConfigEntry | None:

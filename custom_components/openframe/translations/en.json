@@ -370,6 +370,9 @@
     },
     "set_display_schedule_failed": {
       "message": "Replacing the week failed: {errors}"
+    },
+    "week_refused": {
+      "message": "The frame refused {day}: {message}"
     }
   },
   "issues": {

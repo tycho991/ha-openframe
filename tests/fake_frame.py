@@ -232,6 +232,9 @@ class FakeFrame:
     install_cooldown: bool = False
     # Refuse uploads as the frame does when less than 100 MB would remain free
     storage_full: bool = False
+    # Refuse every change of the week with this field and message, as a newer frame might with a
+    # rule the integration does not know
+    week_refusal: tuple[str, str] | None = None
     # Index into the visible photos of the photo on screen, None while none is shown
     current: int | None = 0
 
@@ -729,6 +732,8 @@ class FakeFrame:
         if not 1 <= merged["displaySchedule"]["dimLevel"] <= 100:
             fields["displaySchedule.dimLevel"] = "Must be between 1 and 100."
         fields.update(week_errors(merged["displaySchedule"]["week"]))
+        if self.week_refusal is not None and "week" in body.get("displaySchedule", {}):
+            fields[self.week_refusal[0]] = self.week_refusal[1]
         brightness = self.display["brightness"]
         mode = merged["brightness"]["mode"]
         if mode not in ("system", "manual", "auto"):

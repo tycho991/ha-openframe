@@ -240,6 +240,20 @@ async def test_frame_refuses_the_week(
     assert failed["previous"]["week"] == default_week()
 
 
+async def test_refused_day_is_named(
+    hass: HomeAssistant, frame: FakeFrame, entry: MockConfigEntry
+) -> None:
+    """The frame's own 400 shows its message and names the day, for the card."""
+    frame.week_refusal = ("displaySchedule.week.saturday.windows", "Not on this frame.")
+    with pytest.raises(HomeAssistantError) as caught:
+        await act(hass, "set_display_schedule", [device_id(hass)], week=new_week())
+    assert caught.value.translation_placeholders == {
+        "errors": "Test frame: The frame refused saturday: Not on this frame.",
+        "day": "saturday",
+    }
+    assert frame.settings["displaySchedule"]["week"] == default_week()
+
+
 async def test_frame_refuses_without_a_response(
     hass: HomeAssistant, frame: FakeFrame, entry: MockConfigEntry, other: FakeFrame
 ) -> None:

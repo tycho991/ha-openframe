@@ -20,7 +20,7 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
 
 ## 3. Card
 
-- [ ] 3.1 `websocket.py`: `openframe/subscribe_display_schedule` (design decision 4). Verify: a test that the
+- [x] 3.1 `websocket.py`: `openframe/subscribe_display_schedule` (design decision 4). Verify: a test that the
   subscription sends the week at once and again after the fake frame's week changed, and refuses a non-admin user.
 - [ ] 3.2 `week-model.js` with `node --test` cases from "Editing the week on the card"; `week-editor.js` and the
   "Week plan" button in `openframe-card.js`; strings in English and German in `model.js`. Verify:

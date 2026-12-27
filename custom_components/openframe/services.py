@@ -34,7 +34,7 @@ from .api import OpenframeAuthError, OpenframeResponseError, UploadFile
 from .const import DOMAIN, PHOTO_ID_PATTERN, WEEK_OPENFRAME_VERSION
 from .coordinator import OpenframeCoordinator
 from .entity import run_command
-from .schedule import ScheduleError, check_week
+from .schedule import DAYS, ScheduleError, check_week
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -240,7 +240,8 @@ async def _set_display_schedule(call: ServiceCall) -> ServiceResponse:
         old = await _read_schedule(coordinator)
         backups[coordinator.frame_id] = old
         settings = await run_command(
-            coordinator, coordinator.client.patch_settings({"displaySchedule": patch})
+            coordinator,
+            _week_refusals(coordinator.client.patch_settings({"displaySchedule": patch})),
         )
         coordinator.set_settings(settings)
         return old
@@ -296,6 +297,24 @@ async def _read_schedule(coordinator: OpenframeCoordinator) -> dict[str, Any]:
     }
 
 
+async def _week_refusals[T](call: Awaitable[T]) -> T:
+    """A day the frame refused is named, so that the card shows the message at that day."""
+    try:
+        return await call
+    except OpenframeAuthError:
+        raise
+    except OpenframeResponseError as err:
+        for path, message in err.fields.items():
+            day = path.removeprefix("displaySchedule.week.").split(".")[0]
+            if path.startswith("displaySchedule.week.") and day in DAYS:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="week_refused",
+                    translation_placeholders={"day": day, "message": message},
+                ) from err
+        raise
+
+
 def _message(err: BaseException) -> str:
     return str(err) or getattr(err, "translation_key", None) or type(err).__name__
 
@@ -324,10 +343,15 @@ def _raise_failed(
     details = "; ".join(
         f"{coordinator.config_entry.title}: {_message(err)}" for coordinator, err in errors
     )
+    placeholders = {"errors": details}
+    # The day a frame refused, for the card, which marks it
+    days = [(getattr(err, "translation_placeholders", None) or {}).get("day") for _, err in errors]
+    if days[0] is not None and len(days) == 1:
+        placeholders["day"] = days[0]
     raise HomeAssistantError(
         translation_domain=DOMAIN,
         translation_key=translation_key,
-        translation_placeholders={"errors": details},
+        translation_placeholders=placeholders,
     )
 
 

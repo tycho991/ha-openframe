@@ -370,6 +370,9 @@
     },
     "set_display_schedule_failed": {
       "message": "Die Woche konnte nicht ersetzt werden: {errors}"
+    },
+    "week_refused": {
+      "message": "Der Rahmen hat {day} abgelehnt: {message}"
     }
   },
   "issues": {
