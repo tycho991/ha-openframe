@@ -10,7 +10,7 @@ All traffic stays on the local network: Home Assistant polls the frame.
 - Home Assistant 2026.10 or later.
 - openframe 0.6.0 or later on the frame. Older frames lack the brightness of the display and
   are refused during setup; a frame that is already added gets a repair issue until it is
-  updated.
+  updated. The week plan and the display schedule actions need openframe 0.22.0 or later.
 
 ## Installation
 
@@ -108,12 +108,32 @@ later, like the integration.
 
 - **Choose section** opens an editor for the photo on screen. The frame's shape stays fixed and the
   whole photo moves behind it: drag to move the section; pinch, the mouse wheel or − and + zoom,
-  from the whole photo with black borders to one photo pixel per screen pixel. What is inside the
-  shape is what the frame shows. "Save" stores the section, "Automatic" removes it so that the
-  frame's fill mode applies again, "Cancel" closes without a change. The editor keeps the photo it
-  was opened for, also when the frame moves on.
+  from the whole photo with black borders to four times the size that fills the screen; a small
+  photo is enlarged beyond its own pixels, as the frame does. What is inside the shape is what the
+  frame shows. "Save" stores the section, "Automatic" removes it so that the frame's fill mode
+  applies again, "Cancel" closes without a change. The editor keeps the photo it was opened for,
+  also when the frame moves on.
 - **Hide photo** asks in the card first, then hides the photo the card shows; it does not appear in
   the slideshow again. Show it again in the frame's web UI or with `openframe.set_photo_hidden`.
+
+### Week plan
+
+For Home Assistant administrators the card shows a **Week plan** button while the frame answers. It
+opens the week of the frame's display schedule as a grid, as in the frame's web UI: a row for each
+day from Monday to Sunday, the on windows as blocks, and in dim mode `fixed` each day's dim time as
+a mark. Today's row and the current time follow the frame's time zone, not the browser's.
+
+- Drag a block to move it, its ends to change them; both snap to 15 minutes. The arrow keys move
+  the selected block, Shift with an arrow changes its end, Delete removes it.
+- A double click on a free spot or the day's "+" adds a block of one hour. The selected block's
+  panel has exact times, the day's dim time, "Delete block" and copying the day to other days.
+- A day that breaks a rule (overlapping blocks, more than four, a dim time outside the blocks) is
+  marked with its message, and "Save" stays disabled until it is fixed.
+- "Save" sends the whole week with `openframe.set_display_schedule`, "Discard" brings the frame's
+  week back. A message of the frame appears in the dialog, the edits stay.
+- When the week changes on the frame while there are unsaved edits, for example in its web UI, a
+  notice offers to discard them and load the frame's week; without edits the new week shows at
+  once.
 
 ## Media browser
 
@@ -200,6 +220,68 @@ automations and scripts may run them; for other users Home Assistant refuses the
   The frame stores all files of a call or none of them.
 - A response lists one entry per frame with `device_id`, `id`, `album`, `path`, `hidden`,
   `visible`, `comment` and `crop`; ask for it with `response_variable` in a script.
+
+## Display schedule actions
+
+Two actions read and write the week of a frame's display schedule, in the format of openframe's
+API: the days `monday` to `sunday`, each with `windows`, a list of on windows as `HH:MM-HH:MM`, and
+`dim`, the time from which the display dims in dim mode `fixed`, or `null`. The output of the first
+is valid input for the second. They target frames as devices, also by area or by an entity of the
+frame; administrators, automations and scripts may run them.
+
+| Action | Fields | Response |
+|---|---|---|
+| `openframe.get_display_schedule` | none | per frame under `frames.<device_id>`: `name`, `enabled` and `week` |
+| `openframe.set_display_schedule` | `week` (all seven days), `enabled` (optional) | per frame the week before the change under `previous.<device_id>` |
+
+- A day holds at most four windows within the day; the end may be `24:00`, and windows may touch
+  but not overlap. Midnight is crossed with a window to `24:00` and one from `00:00` on the next
+  day; touching windows are one on period without switching. The week needs at least one window,
+  and a dim time lies inside one of its day's windows.
+- `set_display_schedule` checks the week by these rules before it sends anything and names the day
+  and the rule; the frame checks again, and its message names the frame and the day.
+- `set_display_schedule` replaces the whole week, and with `enabled` also switches the schedule on
+  or off in the same change; the dim level, dim mode and other settings stay as they are.
+- A frame that does not answer or refuses the week does not stop the others. With a response
+  requested and at least one frame changed, the others are listed under `failed.<device_id>` with
+  `name`, `error` and, where it was read, their week before under `previous`.
+
+Copy one frame's week to another (replace the device IDs with your frames'):
+
+```yaml
+script:
+  copy_frame_week:
+    alias: Copy the week of one frame to another
+    sequence:
+      - action: openframe.get_display_schedule
+        target:
+          device_id: 0123456789abcdef0123456789abcdef
+        response_variable: source
+      - action: openframe.set_display_schedule
+        target:
+          device_id: fedcba9876543210fedcba9876543210
+        data:
+          week: "{{ source.frames['0123456789abcdef0123456789abcdef'].week }}"
+```
+
+A week as `set_display_schedule` takes it: on workdays on from 06:30 to 07:15 and from 16:00 to
+22:30, on Friday and Saturday until 01:00 the next morning, dimmed from 21:00 on Tuesday:
+
+```yaml
+action: openframe.set_display_schedule
+target:
+  device_id: 0123456789abcdef0123456789abcdef
+data:
+  enabled: true
+  week:
+    monday: {windows: ["06:30-07:15", "16:00-22:30"], dim: null}
+    tuesday: {windows: ["06:30-07:15", "16:00-22:30"], dim: "21:00"}
+    wednesday: {windows: ["06:30-07:15", "16:00-22:30"], dim: null}
+    thursday: {windows: ["06:30-07:15", "16:00-22:30"], dim: null}
+    friday: {windows: ["06:30-07:15", "16:00-24:00"], dim: null}
+    saturday: {windows: ["00:00-01:00", "08:00-24:00"], dim: null}
+    sunday: {windows: ["00:00-01:00", "08:00-22:00"], dim: null}
+```
 
 ## Automation examples
 

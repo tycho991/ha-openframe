@@ -30,6 +30,31 @@ In the dialog a block SHALL be movable and resizable by mouse, touch and keyboar
 - **WHEN** the dialog opens on a phone 360 pixels wide
 - **THEN** the grid fits without horizontal scrolling and every block can be selected
 
+### Requirement: Pressing and dragging a block on the card
+A press on a block SHALL become a drag only from 4 pixels of sideways movement; below that, and when the pointer returns there or the browser takes it, the day SHALL keep its times from before. A vertical swipe that begins on a block SHALL scroll the dialog.
+
+#### Scenario: Select with a slight movement
+- **WHEN** a block from 06:40 to 08:10 is pressed and the pointer moves 2 pixels before it is released
+- **THEN** the block is selected and still reads 06:40 to 08:10
+
+#### Scenario: Swipe over a block
+- **WHEN** a finger swipes up from a block on a phone
+- **THEN** the dialog scrolls and the block keeps its times
+
+### Requirement: Typed times that give no block
+Typing in a time field SHALL keep the place in the field. While the typed start and end give no block, the fields SHALL keep them with a message, the block SHALL stay as it was, Save SHALL be disabled and Discard SHALL be offered; as soon as both give a block, it SHALL be applied.
+
+#### Scenario: Move a block later by its fields
+- **WHEN** a block from 06:40 to 12:10 gets the start 13:00 and then the end 15:00
+- **THEN** after the first time the field reads 13:00 with a message, and after the second the block runs from 13:00 to 15:00
+
+### Requirement: Deleting a day's last block on the card
+When the last block of a day is deleted, the dialog SHALL also clear the day's dim time, so that the day without windows can be saved.
+
+#### Scenario: Day off
+- **WHEN** Tuesday holds one block and the dim time 07:30, and the block is deleted
+- **THEN** Tuesday has no window and no dim time, and Save is enabled
+
 ### Requirement: Saving the week from the card
 While the edited week differs from the frame's, the dialog SHALL offer Save and Discard. Save SHALL call `openframe.set_display_schedule` with all seven days for the card's frame; Discard SHALL restore the frame's week. A refusal SHALL show the frame's message in the dialog and keep the edits.
 

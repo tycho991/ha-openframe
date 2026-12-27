@@ -15,8 +15,9 @@ messages. The only German texts are the translations users see in
 
 ## Contract with openframe
 
-- `tests/contract/openapi.yaml` and `tests/contract/presentation-cases.json` are copies of
-  openframe's `api/openapi.yaml` and `api/fixtures/presentation-cases.json` at the tag in
+- `tests/contract/openapi.yaml`, `tests/contract/presentation-cases.json` and
+  `tests/contract/limits.json` are copies of openframe's `api/openapi.yaml`,
+  `api/fixtures/presentation-cases.json` and `api/fixtures/limits.json` at the tag in
   `tests/contract/OPENFRAME_VERSION`. Never edit them by hand; `tools/update-contract.sh <tag>`
   downloads them, and CI fails if a copy differs from the tag.
 - `renovate-artifacts` pushes only the files in its allowlist. A new file that

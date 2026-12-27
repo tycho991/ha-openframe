@@ -34,12 +34,12 @@ export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-// From fully visible to one original pixel per screen pixel, at most 4; a photo smaller than the
-// screen allows 1
+// From fully visible to 4, whatever the photo's resolution (openframe's change
+// zoom-beyond-resolution, decision 1): above one original pixel per screen pixel the frame enlarges
 export function zoomRange(photo, screen) {
   const c = cover(photo, screen);
   const fit = Math.min(screen.width / photo.width, screen.height / photo.height);
-  return { min: fit / c, max: Math.max(1, Math.min(MAX_ZOOM, 1 / c)) };
+  return { min: fit / c, max: MAX_ZOOM };
 }
 
 // What the frame shows of `photo` on `screen`: with `crop` its section, else the preset of `fillMode`

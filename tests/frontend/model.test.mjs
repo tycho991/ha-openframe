@@ -10,6 +10,7 @@ import {
   cardState,
   editorLabel,
   editorSchema,
+  fill,
   findEntities,
   frameDevices,
   strings,
@@ -366,4 +367,37 @@ test("Link to the web UI: the option and the texts in both languages", () => {
   assert.equal(editorLabel("show_web_ui_link", "en"), "Show link to the web UI");
   assert.equal(editorLabel("show_web_ui_link", "de"), "Link zur Weboberfläche anzeigen");
   assert.equal(strings("de").webUi, "Weboberfläche öffnen");
+});
+
+// -- Week plan on the card -------------------------------------------------------------------
+
+test("Week plan on the card › the button for administrators only", () => {
+  const admin = cardState(hass((c) => (c.user = ADMIN)), config).buttons.weekPlan;
+  assert.deepEqual(admin, { shown: true, enabled: true, label: "Week plan" });
+  const german = hass((c) => {
+    c.user = ADMIN;
+    c.locale = { ...c.locale, language: "de" };
+  });
+  assert.equal(cardState(german, config).buttons.weekPlan.label, "Wochenplan");
+});
+
+test("Week plan on the card › User without administrator rights", () => {
+  const user = cardState(hass((c) => (c.user = { ...ADMIN, is_admin: false })), config);
+  assert.equal(user.buttons.weekPlan.shown, false);
+  assert.equal(cardState(hass(), config).buttons.weekPlan.shown, false, "without a user");
+});
+
+test("Week plan on the card › hidden while the frame is unavailable", () => {
+  const unavailable = hass((c) => {
+    c.user = ADMIN;
+    for (const entityId of Object.keys(c.states)) {
+      setState(c, entityId, "unavailable");
+    }
+  });
+  assert.equal(cardState(unavailable, config).buttons, null);
+});
+
+test("texts fill their placeholders", () => {
+  assert.equal(fill("{day}, {start} to {end}", { day: "Monday", start: "06:30", end: "07:15" }), "Monday, 06:30 to 07:15");
+  assert.equal(fill("{unknown}", {}), "{unknown}");
 });

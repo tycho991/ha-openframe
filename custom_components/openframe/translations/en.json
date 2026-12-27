@@ -325,6 +325,54 @@
     },
     "crop_or_reset": {
       "message": "Give x, y and zoom for a section, or reset to remove it."
+    },
+    "week_format": {
+      "message": "The week must be a mapping of the days monday to sunday."
+    },
+    "week_unknown_day": {
+      "message": "Unknown day {day} in the week. Allowed are monday, tuesday, wednesday, thursday, friday, saturday and sunday."
+    },
+    "week_day_missing": {
+      "message": "The week has no {day}. Every day is needed; give a day without on windows as windows: []."
+    },
+    "week_day_format": {
+      "message": "{day} must hold windows, a list of on windows, and may hold dim, a time or null."
+    },
+    "week_window_format": {
+      "message": "Invalid window {window} on {day}. Expected is HH:MM-HH:MM, such as 06:30-07:15; the end may be 24:00."
+    },
+    "week_window_order": {
+      "message": "The window {window} on {day} starts and ends at the same time."
+    },
+    "week_window_across_midnight": {
+      "message": "The window {window} on {day} ends before it starts. Midnight is crossed with {start}-24:00 on this day and 00:00-{end} on the next."
+    },
+    "week_too_many_windows": {
+      "message": "{day} has more than {max} windows."
+    },
+    "week_windows_overlap": {
+      "message": "Windows on {day} overlap. They may touch, not overlap."
+    },
+    "week_without_window": {
+      "message": "The week needs at least one on window."
+    },
+    "week_dim_format": {
+      "message": "Invalid dim time {dim} on {day}. Expected is HH:MM or null."
+    },
+    "week_dim_outside_window": {
+      "message": "The dim time {dim} on {day} lies outside the day's windows. It must lie after the start and before the end of one of them."
+    },
+    "week_needs_newer_frame": {
+      "message": "The frame has no weekly schedule yet: update openframe on it to {version} or later."
+    },
+    "get_display_schedule_failed": {
+      "message": "Reading the display schedule failed: {errors}"
+    },
+    "set_display_schedule_failed": {
+      "message": "Replacing the week failed: {errors}"
+    },
+    "week_refused": {
+      "message": "The frame refused {day}: {message}"
     }
   },
   "issues": {
@@ -423,6 +471,24 @@
         "hidden": {
           "name": "Hidden",
           "description": "On hides the album, off shows it again."
+        }
+      }
+    },
+    "get_display_schedule": {
+      "name": "Get display schedule",
+      "description": "Reads, from each targeted frame, whether its display schedule is on and its week: the on windows and the dim time of each day."
+    },
+    "set_display_schedule": {
+      "name": "Set display schedule",
+      "description": "Replaces the whole week of the display schedule of each targeted frame and returns each frame's week before the change. The output of \"Get display schedule\" is valid input.",
+      "fields": {
+        "week": {
+          "name": "Week",
+          "description": "The days monday to sunday, each with windows, a list of on windows as HH:MM-HH:MM (at most four, the end may be 24:00), and dim, the time the display dims in dim mode fixed, or null."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Also switches the schedule on or off. Without it the switch stays as it is."
         }
       }
     }

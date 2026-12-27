@@ -13,9 +13,21 @@ info:
     Access: a client pairs with the code that the frame shows, with the secret
     from the frame's QR code or with an invitation from a paired device, and
     receives a token (`Authorization: Bearer`). Image URLs carry a server-issued signature
-    `t` instead, which is valid for one photo only and for at most two hours.
+    `t` instead, which is valid for one photo or one trash entry only and for at most two hours.
 
-    Mutating requests from foreign origins are rejected with 403.
+    Every paired device has the same rights, however it paired. Two guards apply to all of them: a deleted local
+    photo goes to the trash for 7 days (`GET /trash`), and widening the folder of an account source needs a login to
+    that account on the same device within 30 minutes (`account_login_required`).
+
+    Mutating requests from foreign origins are rejected with 403. Every request whose `Host` is not an IP
+    address, `localhost`, a single-label name or a local name such as `frame.local` or `frame.fritz.box` gets 421
+    `misdirected_host`, against DNS rebinding. A JSON body must arrive within 10 seconds, else 408
+    `request_timeout`.
+
+    A method that no operation of a path has gets 405 `method_not_allowed` with `Allow`. HEAD is answered for the
+    web UI outside `/api` only, with the headers of GET and no body; under `/api` it gets 405 as well. The frame
+    answers only connections on loopback and on its Wi-Fi, Ethernet, hotspot, tethering and VPN addresses; a
+    connection on a mobile data address is closed without an answer.
 servers:
   - url: /api/v1
 security:
@@ -31,6 +43,8 @@ tags:
     description: Photos, upload and image sizes.
   - name: albums
     description: Albums from folders.
+  - name: places
+    description: Offline search of the places shipped with the frame.
   - name: state
     description: Versions for detecting changes.
   - name: diagnostics
@@ -59,6 +73,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Info" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /pairing:
     post:
@@ -69,7 +85,7 @@ paths:
         Send exactly one of `code` and `secret`. The secret comes from the
         fragment `#pair=` of the frame's QR code or of an invitation. Wrong
         secrets do not count as failed attempts, and the lockout after wrong
-        codes does not apply to secrets.
+        codes does not apply to secrets. The body is at most 4 KiB.
       security: []
       requestBody:
         required: true
@@ -89,7 +105,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
         "429": { $ref: "#/components/responses/Locked" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /pairing/code:
     post:
@@ -98,12 +119,16 @@ paths:
       summary: Ask the frame to show a valid code and QR code for 5 minutes.
       description: |
         The response never contains the code or the secret. While pairing by
-        code is locked after failed attempts, the frame shows the QR code alone.
+        code is locked or paused after failed attempts, the frame shows the QR
+        code alone. While the display is off, the frame creates a code only once
+        the display is on and shows the hint.
       security: []
       responses:
         "204":
           description: The frame shows a valid code and QR code, or the QR code alone during the lockout.
         "403": { $ref: "#/components/responses/Forbidden" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /pairing/invites:
     post:
@@ -122,6 +147,13 @@ paths:
               schema: { $ref: "#/components/schemas/Invite" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "The request carries no `Host` and the frame knows no network address for the link (`no_address`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /clients:
     get:
@@ -135,6 +167,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ClientList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /clients/{clientId}:
     parameters:
@@ -161,6 +195,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     delete:
       tags: [pairing]
       operationId: deleteClient
@@ -170,6 +209,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /settings:
     get:
@@ -183,6 +224,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Settings" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     patch:
       tags: [settings]
       operationId: patchSettings
@@ -205,12 +248,17 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /photos:
     get:
       tags: [photos]
       operationId: listPhotos
-      summary: Photos page by page, filtered and sorted.
+      summary: Photos and videos page by page, filtered and sorted.
       parameters:
         - name: album
           in: query
@@ -220,6 +268,13 @@ paths:
           in: query
           description: With `false`, `album` matches only the photos that lie directly in the album.
           schema: { type: boolean, default: true }
+        - name: noalbum
+          in: query
+          description: |
+            With `true`, only the photos that belong to no album (they lie directly in the photo folder of their
+            source), from every source; `subalbums` has no effect then. Together with `album` the request is refused
+            with 400 `bad_request`. `false` changes nothing.
+          schema: { type: boolean, default: false }
         - name: visible
           in: query
           description: Only visible (`true`) or only hidden (`false`) photos.
@@ -245,22 +300,30 @@ paths:
               schema: { $ref: "#/components/schemas/PhotoPage" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     post:
       tags: [photos]
       operationId: uploadPhotos
-      summary: Upload one or more files, optionally into an album.
+      summary: Upload one or more photos or videos, optionally into an album.
       description: |
-        Streamed to disk. If the request contains a file without a supported
-        format, nothing is stored (415, `unsupported_format`); the same holds for an
-        image over 100 megapixels or with an aspect ratio over 32:1 (415,
-        `image_too_large`). If less than 100 MB would remain free after the upload,
-        nothing is stored (507). While the photo folder is unavailable, for example
-        because the storage is not mounted, nothing is stored (503,
-        `storage_unavailable`); the same holds while the decoder cannot be started
+        Streamed to disk. On any error nothing of the request is stored, also when
+        several files were sent and only one of them fails. If the request contains a
+        file without a supported format, nothing is stored (415, `unsupported_format`);
+        the same holds for an image over 100 megapixels or with an aspect ratio over
+        32:1 (415, `image_too_large`), for a video no decoder of the frame plays
+        (415, `unsupported_video`) and for a video file over 1 GiB (415,
+        `video_too_large`). If less free storage than the frame's storage
+        reserve would remain after the upload (10 % of the data volume, at most
+        500 MiB, plus 100 MiB), nothing is stored (507). While the photo folder is
+        unavailable, for example because the storage is not mounted, nothing is stored
+        (503, `storage_unavailable`); the same holds while the decoder cannot be started
         (503, `decoder_unavailable`) and in safe mode (503, `safe_mode`). A file that crashes the decoder is refused as
-        an unsupported format (415). An album path longer than
-        255 characters after sanitizing is refused with 400 and the error code
-        `invalid_album`, naming the field `album`.
+        an unsupported format (415). An album path longer than 255 characters after
+        sanitizing, or one with a level that exists as a file in the photo folder, is
+        refused with 400 and the error code `invalid_album`, naming the field `album`.
+        File names are shortened to at most 200 bytes of UTF-8, keeping their image or
+        video extension.
       requestBody:
         required: true
         content:
@@ -273,7 +336,9 @@ paths:
                   description: |
                     Album path below the photo folder, levels separated by `/` (`family/2025`).
                     Each level is sanitized; empty levels, `.` and `..` are dropped. At most
-                    255 characters after sanitizing. Missing folders are created.
+                    255 characters after sanitizing. A level that differs from an existing
+                    folder only in letter case goes into that folder. Missing folders are
+                    created; a level that exists as a file is refused with 400 `invalid_album`.
                 file:
                   type: array
                   items: { type: string, format: binary }
@@ -289,6 +354,8 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "413": { $ref: "#/components/responses/TooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/Unavailable" }
         "507": { $ref: "#/components/responses/InsufficientStorage" }
 
@@ -297,6 +364,11 @@ paths:
       tags: [photos]
       operationId: batchPhotos
       summary: Hide, unhide or delete several photos.
+      description: >-
+        One change of the library: `libraryVersion` changes at most once, however many IDs the batch has. A delete
+        moves the files of local photos to the trash (`GET /trash`), where they stay for 7 days. A delete batch with a
+        local photo is refused with 503 (`storage_unavailable`) while the photo folder is unavailable, and then deletes
+        nothing.
       requestBody:
         required: true
         content:
@@ -306,13 +378,20 @@ paths:
         "200":
           description: |
             Done. Unknown IDs are listed in `missing`, IDs the frame could not process
-            (for example a file that could not be deleted) in `failed`. The other IDs are processed.
+            (for example a file that could not be moved to the trash, or a photo of a read-only source) in `failed`.
+            The other IDs are processed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BatchResult" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 
   /photos/{photoId}:
     parameters:
@@ -320,10 +399,10 @@ paths:
     patch:
       tags: [photos]
       operationId: patchPhoto
-      summary: Hide or unhide one photo, set or remove its section or its comment.
+      summary: Hide or unhide one photo, set or remove its section or its comment, or set its rotation.
       description: >-
-        Allowed for photos of every source; nothing is written to a remote source. An invalid value rejects the whole
-        patch with 400 and names its field (`comment`, `crop.x`, `crop.y`, `crop.zoom`).
+        Allowed for photos of every source; nothing is written to a remote source or to the file. An invalid value
+        rejects the whole patch with 400 and names its field (`comment`, `crop.x`, `crop.y`, `crop.zoom`, `rotation`).
       requestBody:
         required: true
         content:
@@ -339,17 +418,29 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     delete:
       tags: [photos]
       operationId: deletePhoto
-      summary: Remove file, index entry and rendered sizes.
-      description: "A photo of a read-only source (any source but `local`) is refused with 409 and the error code `read_only_source`."
+      summary: Move the file to the trash and remove index entry and rendered sizes.
+      description: >-
+        The file of a local photo is moved to the trash (`GET /trash`), where every paired device can see and restore
+        it for 7 days. A photo of a read-only source (any source but `local`) is refused with 409 and the error code
+        `read_only_source`. While the photo folder is unavailable, for example because the storage is not mounted, a
+        local photo is not deleted (503, `storage_unavailable`).
       responses:
-        "204": { description: Deleted. }
+        "204": { description: Moved to the trash. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 
   /photos/{photoId}/image:
     parameters:
@@ -360,7 +451,9 @@ paths:
       summary: Rendered image size as JPEG.
       description: |
         Retrievable with a token or with the signature `t` from the photo list. If `v`
-        matches the current image version, the response is `immutable`.
+        matches the current image version, the response is `immutable`. For a video
+        the sizes are taken from a frame of it (its poster): `display` from the first
+        frame, `thumb` and `full` from the frame at one second.
       security:
         - bearerAuth: []
         - imageSignature: []
@@ -378,6 +471,12 @@ paths:
           in: query
           description: Key of the part the display size shows, for caches only. Part of the display URL in the photo list.
           schema: { type: string }
+        - name: r
+          in: query
+          description: >-
+            The photo's rotation, for caches only. Part of the image URLs in the photo list of a photo with a rotation;
+            missing means 0. The response is `immutable` only when `v`, `p` and `r` match the photo's current image.
+          schema: { type: integer }
         - name: If-None-Match
           in: header
           schema: { type: string }
@@ -387,6 +486,17 @@ paths:
           headers:
             ETag: { schema: { type: string } }
             Cache-Control: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "206":
+          description: "The part of the image a `Range` header asked for (one range of bytes)."
+          headers:
+            Content-Range: { required: true, schema: { type: string, pattern: "^bytes [0-9]+-[0-9]+/[0-9]+$" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
           content:
             image/jpeg:
               schema: { type: string, format: binary }
@@ -394,8 +504,199 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "416":
+          description: "The `Range` lies outside the image. `Content-Range` gives its length."
+          headers:
+            Content-Range: { required: true, schema: { type: string, pattern: "^bytes \\*/[0-9]+$" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "503":
           description: "The image could not be rendered (`render_failed`), also for a quarantined photo without a rendering attempt, or the frame is in safe mode (`safe_mode`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /photos/{photoId}/video:
+    parameters:
+      - $ref: "#/components/parameters/PhotoId"
+    get:
+      tags: [photos]
+      operationId: getPhotoVideo
+      summary: The file of a video, with byte ranges.
+      description: |
+        Retrievable with a token or with the image signature `t` of the same item from
+        the photo list. If `v` matches the current image version, the response is
+        `immutable`. For an item that is a photo the answer is 404 `not_a_video`.
+      security:
+        - bearerAuth: []
+        - imageSignature: []
+      parameters:
+        - name: v
+          in: query
+          description: Image version, for caches only.
+          schema: { type: integer }
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: The video file.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+          content:
+            video/mp4: { schema: { type: string, format: binary } }
+            video/quicktime: { schema: { type: string, format: binary } }
+            video/3gpp: { schema: { type: string, format: binary } }
+            video/webm: { schema: { type: string, format: binary } }
+        "206":
+          description: "The part of the video a `Range` header asked for (one range of bytes)."
+          headers:
+            Content-Range: { required: true, schema: { type: string, pattern: "^bytes [0-9]+-[0-9]+/[0-9]+$" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            video/mp4: { schema: { type: string, format: binary } }
+            video/quicktime: { schema: { type: string, format: binary } }
+            video/3gpp: { schema: { type: string, format: binary } }
+            video/webm: { schema: { type: string, format: binary } }
+        "304": { description: Not modified. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: "No such item (`not_found`), the item is a photo (`not_a_video`), or the original of a remote video is not on the frame (`not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "416":
+          description: "The `Range` lies outside the video. `Content-Range` gives its length."
+          headers:
+            Content-Range: { required: true, schema: { type: string, pattern: "^bytes \\*/[0-9]+$" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "The frame is in safe mode (`safe_mode`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /trash:
+    get:
+      tags: [photos]
+      operationId: listTrash
+      summary: Local photos deleted within the last 7 days.
+      description: >-
+        Newest first. Every paired device can list the trash. An entry stays 7 days after its deletion; under storage
+        pressure an entry deleted more than 24 hours ago may go earlier, and only if that frees enough. There is no
+        way to empty the trash through the API.
+      responses:
+        "200":
+          description: The trash.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrashList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "The photo folder is unavailable (`storage_unavailable`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /trash:restore:
+    post:
+      tags: [photos]
+      operationId: restoreTrash
+      summary: Restore entries of the trash.
+      description: >-
+        A restored photo returns to its path with its ID, a new image version, its hidden state, comment, section and
+        quarantine. On a path that is taken meanwhile it gets a unique name and so a new ID. An entry without its saved
+        state is checked like a photo copied over USB and added hidden. An entry that cannot be restored stays in the
+        trash. Refused in safe mode (503, `safe_mode`) and while the photo folder is unavailable (503,
+        `storage_unavailable`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TrashRestoreRequest" }
+      responses:
+        "200":
+          description: >-
+            Done. Restored entries are listed with their photo IDs in `restored`, unknown IDs and entries whose file
+            is gone in `missing`, damaged entries and entries that could not be put in place in `failed`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrashRestoreResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "The photo folder is unavailable (`storage_unavailable`), or the frame is in safe mode (`safe_mode`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /trash/{trashId}/thumb:
+    parameters:
+      - $ref: "#/components/parameters/TrashId"
+    get:
+      tags: [photos]
+      operationId: getTrashThumb
+      summary: Thumbnail of a trash entry as JPEG.
+      description: >-
+        Retrievable with a token or with the signature `t` from the trash list, which is valid for this entry only.
+        An entry never changes, so the answer is `immutable`.
+      security:
+        - bearerAuth: []
+        - imageSignature: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: The thumbnail.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "206":
+          description: "The part of the thumbnail a `Range` header asked for (one range of bytes)."
+          headers:
+            Content-Range: { required: true, schema: { type: string, pattern: "^bytes [0-9]+-[0-9]+/[0-9]+$" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "304": { description: Not modified. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "416":
+          description: "The `Range` lies outside the thumbnail. `Content-Range` gives its length."
+          headers:
+            Content-Range: { required: true, schema: { type: string, pattern: "^bytes \\*/[0-9]+$" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: >-
+            The thumbnail could not be rendered (`render_failed`), also without a rendering attempt for an entry that
+            is quarantined, damaged or without its saved state, or the frame is in safe mode (`safe_mode`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -412,6 +713,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SkippedFileList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /albums:
     get:
@@ -425,6 +728,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AlbumList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     patch:
       tags: [albums]
       operationId: patchAlbum
@@ -448,12 +753,49 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /places:
+    get:
+      tags: [places]
+      operationId: searchPlaces
+      summary: Places whose name starts with the query, offline.
+      description: |
+        Searches the GeoNames places of `cities500` shipped with the frame; no request leaves the frame. A place
+        matches when its own name or its name in the frame's language starts with `q`; case, accents, punctuation
+        and repeated spaces do not matter. Places whose name equals the query come first, then larger places.
+        Names, regions and countries are in the frame's language where the frame has them. `q` is trimmed first;
+        fewer than 2 or more than 100 characters after that give 400 `bad_request`.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Start of the place name.
+          schema: { type: string, minLength: 2, maxLength: 100 }
+        - name: limit
+          in: query
+          description: Most results to answer.
+          schema: { type: integer, minimum: 1, maximum: 20, default: 10 }
+      responses:
+        "200":
+          description: The matching places, best first; empty when none matches.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaceList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /state:
     get:
       tags: [state]
       operationId: getState
-      summary: Library and settings version for detecting changes.
+      summary: Library and settings version for detecting changes, and the frame's time zone.
       responses:
         "200":
           description: Current versions.
@@ -461,6 +803,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/State" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /display:
     get:
@@ -474,6 +818,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/DisplayState" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     put:
       tags: [display]
       operationId: setDisplay
@@ -500,7 +846,12 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /slideshow:
     get:
@@ -517,6 +868,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SlideshowState" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/Unavailable" }
     post:
       tags: [slideshow]
@@ -541,7 +894,12 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
   /sources:
@@ -557,6 +915,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SourceList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     post:
       tags: [sources]
       operationId: addShare
@@ -582,7 +942,12 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
   /sources/login:
@@ -592,8 +957,15 @@ paths:
       summary: Start Nextcloud's Login Flow v2 for an account.
       description: >-
         The frame asks the server for a login page; the client opens `loginUrl` in a new browser tab and polls
-        `GET /sources/login/{flowId}`. There is at most one flow, a new one replaces the old. Refused with
-        `too_many_sources` when eight sources exist and none of them is an account that the login could renew.
+        `GET /sources/login/{flowId}`. Each paired device has at most one flow; a new one replaces only that device's
+        own. With `confirmSourceId` the flow is a confirmation login for that account source, on its stored server
+        address (`serverUrl` is then ignored): it adds and changes no source, and its success lets this device widen
+        the source's folder for 30 minutes. An unknown `confirmSourceId` is 404, a share-link source 400. Without
+        `confirmSourceId`, refused with
+        `too_many_sources` when eight sources exist and none of them is an account that the login could renew. An
+        address with `http` for an account that is a source on `https` already starts the flow on `https`. Refused with
+        `nextcloud_insecure_login` (502) when the server answers with a poll address or login page that is not `https`
+        on the same host and port as an `https` address, or not `http(s)` on the server's host.
       requestBody:
         required: true
         content:
@@ -608,7 +980,13 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/BadGateway" }
 
   /sources/login/{flowId}:
@@ -622,8 +1000,11 @@ paths:
       operationId: pollSourceLogin
       summary: Ask whether the user has approved the login.
       description: >-
-        Makes the frame ask the server once. On `done` the account is a source: a new one, or, for a server and user
-        that already are a source, that source with the new credentials. An unknown or old flow is `expired`.
+        Makes the frame ask the server once. Only the device that started the flow sees it; for any other device, and
+        for an unknown or old flow, it is `expired`. On `done` the account is a source: a new one, or, for a server and
+        user that already are a source, that source with the new credentials. For a confirmation login `done` means
+        that the approved account is that source's account: its new app password is revoked and the source keeps its
+        credentials; any other account fails with `other_account`, its app password is revoked, and no source changes.
       responses:
         "200":
           description: The state of the flow.
@@ -631,6 +1012,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SourceLoginState" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /sources/{sourceId}:
     parameters:
@@ -647,11 +1030,22 @@ paths:
               schema: { $ref: "#/components/schemas/Source" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     patch:
       tags: [sources]
       operationId: patchSource
       summary: Change settings of one source.
-      description: "Partial change, validated completely or not at all. A change makes the source sync again soon."
+      description: >-
+        Partial change, validated completely or not at all. Every field is checked by its JSON type: a switch sent
+        as a string (`"true"`) is invalid and refused with 400 `validation_failed` naming the field, and nothing is
+        changed. A change makes the source sync again soon. For an
+        account source a change that widens what it reads (the first folder, subfolders switched on, a folder that is
+        neither the old one nor below it, or a folder below the old one while subfolders are off; compared by path
+        segment and with exact case) is applied only if this device completed a login for this account within the
+        last 30 minutes (adding it, renewing its credentials or a confirmation login with `confirmSourceId`).
+        Otherwise the whole change is refused with 403 `account_login_required`, after the fields are checked, and
+        `fields` names the widening fields. Narrowing, the other settings and share-link sources need no login.
       requestBody:
         required: true
         content:
@@ -667,6 +1061,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "408": { $ref: "#/components/responses/RequestTimeout" }
+        "415": { $ref: "#/components/responses/UnsupportedMedia" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
     delete:
       tags: [sources]
       operationId: removeSource
@@ -680,6 +1079,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /sources/{sourceId}/sync:
     parameters:
@@ -691,7 +1092,8 @@ paths:
       description: >-
         Answers at once. If a sync of this source is already running, nothing is started and `started` is false. An
         account without a folder is refused with `source_no_folder`, and in safe mode the frame answers 503 with
-        `safe_mode`.
+        `safe_mode`. The sync also checks the files of this source that were skipped as `unsupported` or `crashed`
+        once more, downloading them again.
       responses:
         "202":
           description: A sync was started or is already running.
@@ -702,6 +1104,8 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
   /safe-mode/exit:
@@ -721,6 +1125,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /update:
     get:
@@ -734,6 +1140,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/UpdateState" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /update/check:
     post:
@@ -751,6 +1159,8 @@ paths:
               schema: { $ref: "#/components/schemas/UpdateState" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /update/install:
     post:
@@ -773,16 +1183,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/InstallRefusal" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /logs:
     get:
       tags: [diagnostics]
       operationId: getLogs
       summary: Latest entries of the log.
+      description: >-
+        The app log by default. With `log=slides` the slide log instead: one entry for each photo or video that left
+        the screen (seconds on screen, why it left, its pass, its position in the pass and its path), one for each new
+        pass, and one for each photo the search for the next one passed over.
       parameters:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 5000, default: 500 }
+        - name: log
+          in: query
+          description: Which log to return.
+          schema: { type: string, enum: [app, slides], default: app }
       responses:
         "200":
           description: The latest entries of the log, oldest first.
@@ -791,6 +1211,8 @@ paths:
               schema: { $ref: "#/components/schemas/LogList" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "421": { $ref: "#/components/responses/MisdirectedHost" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
 components:
   securitySchemes:
@@ -813,8 +1235,28 @@ components:
       in: path
       required: true
       schema: { type: string }
+    TrashId:
+      name: trashId
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[0-9]{13}-[0-9a-f]{8}$" }
 
   responses:
+    RequestTimeout:
+      description: "The JSON body did not arrive within 10 seconds (`request_timeout`). The frame closes the connection."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    MisdirectedHost:
+      description: "The `Host` is not a local name or address of the frame (`misdirected_host`), as with DNS rebinding. Open the frame by the IP address it shows."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InternalError:
+      description: "Unexpected error on the frame (`internal_error`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     BadRequest:
       description: Invalid request. For validation errors with an entry per field.
       content:
@@ -826,7 +1268,9 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Forbidden:
-      description: Mutating request from a foreign origin.
+      description: >-
+        Mutating request from a foreign origin (`forbidden_origin`), or a change that widens the folder of an account
+        source without a recent login to that account on this device (`account_login_required`, with `fields`).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -846,19 +1290,21 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     UnsupportedMedia:
-      description: "Unsupported format (`unsupported_format`) or an image over the size limits (`image_too_large`)."
+      description: "Unsupported format (`unsupported_format`), an image over the size limits (`image_too_large`), a video the frame cannot play (`unsupported_video`), a video file over 1 GiB (`video_too_large`), or a body that is not JSON where JSON is expected (`unsupported_media_type`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Locked:
-      description: Too many failed attempts. Pairing is temporarily locked.
+      description: "Too many failed attempts: pairing by code is locked for a while after 5 wrong codes (`locked`), or paused after 20 wrong codes within 24 hours (`code_paused`). `Retry-After` gives the seconds until it is possible again."
       headers:
-        Retry-After: { schema: { type: integer } }
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1 }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     BadGateway:
-      description: "The frame could not talk to the server of a source (`nextcloud_unreachable`: not reachable, certificate not trusted, not a Nextcloud server)."
+      description: "The frame could not talk to the server of a source (`nextcloud_unreachable`: not reachable, certificate not trusted, not a Nextcloud server), or the login answer of the server points to an insecure address or another server (`nextcloud_insecure_login`: check `overwriteprotocol` and `trusted_proxies` on the server)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -868,7 +1314,10 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     InsufficientStorage:
-      description: Not enough free storage.
+      description: >-
+        Not enough free storage: less than the storage reserve would remain free (`insufficient_storage`). Photos
+        deleted within the last 24 hours stay in the trash; older ones are removed for room only when that frees
+        enough.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -898,12 +1347,36 @@ components:
       enum: [nextcloud-account, nextcloud-share]
       description: "`nextcloud-account`: an account connected with the login flow; `nextcloud-share`: the link of a folder share."
 
+    SourceErrorCode:
+      type: string
+      enum:
+        [unreachable, tls, tls_handshake, unauthorized, not_found, gone, not_readable, server, throttled, protocol,
+         limit, changed, insecure_login, login_failed, storage, unexpected, too_many_sources, other_account]
+      description: >-
+        Why a sync or a login failed. `unreachable`: no connection, or an answer too slow; `tls`: the certificate is
+        not trusted; `tls_handshake`: no secure connection for another reason; `unauthorized`: the credentials or the
+        password of a share were refused; `not_found`: the folder is not there, or the source a confirmation login
+        was for was removed meanwhile; `gone`: the share was withdrawn;
+        `not_readable`: the share only accepts uploads; `server`: the server answered with an error; `throttled`: the
+        server asks to wait (HTTP 429); `protocol`: an answer that is not one of Nextcloud, or a listing with a DOCTYPE
+        or an entry outside the folder; `limit`: an answer beyond a fixed limit; `changed`: a file was replaced during
+        the sync; `insecure_login`: the login pointed to an insecure address; `login_failed`: the login was not
+        completed; `storage`: not enough free storage; `unexpected`: any other failure; `too_many_sources`: a login on
+        a full frame; `other_account`: a confirmation login approved by another account than the source's. A stored
+        result never carries `changed`, `insecure_login` or `other_account`.
+
     SourceSettings:
       type: object
       additionalProperties: false
       required: [name, enabled, folder, includeSubfolders, removeVanished, intervalMinutes, originalsBudgetMb]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64, description: "What the source is called in the list." }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: >-
+            What the source is called in the list. Control characters become a space when the name is set, then
+            leading and trailing whitespace is removed; the length applies after this.
         enabled: { type: boolean }
         folder:
           type: string
@@ -919,7 +1392,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        name: { type: string }
+        name: { type: string, description: "Control characters become a space, then leading and trailing whitespace is removed; the length applies after this." }
         enabled: { type: boolean }
         folder: { type: string }
         includeSubfolders: { type: boolean }
@@ -930,7 +1403,7 @@ components:
     SourceStatus:
       type: object
       additionalProperties: false
-      required: [syncing, waiting, lastSyncAt, ok, error, added, updated, removed]
+      required: [syncing, waiting, lastSyncAt, ok, error, errorCode, rejected, added, updated, removed]
       properties:
         syncing: { type: boolean, description: "A sync of this source runs, or is asked for and about to start." }
         waiting:
@@ -939,6 +1412,17 @@ components:
         lastSyncAt: { type: [string, "null"], format: date-time }
         ok: { type: [boolean, "null"], description: "Result of the last sync, `null` before the first." }
         error: { type: [string, "null"], description: "Readable error of the last sync. Never contains a credential or a share token." }
+        errorCode:
+          description: "The code of the error of the last sync; `null` after a success, for a result of an older version and for a code this version does not know."
+          anyOf:
+            - { $ref: "#/components/schemas/SourceErrorCode" }
+            - { type: "null" }
+        rejected:
+          type: boolean
+          description: >-
+            The last sync failed because the server refused access to the folder (refused credentials, a withdrawn or
+            upload-only share): the frame tries again at most once a day, a new login, a change or a sync on request at
+            once. `false` again once the source has other credentials.
         added: { type: integer }
         updated: { type: integer }
         removed: { type: integer }
@@ -975,14 +1459,25 @@ components:
           type: string
           description: "The link of the share, `http(s)://host[/path][/index.php]/s/<token>`."
         password: { type: string, description: "The password of a protected share. Only given here, never returned." }
-        name: { type: string, description: "Name in the list; if missing, the name of the shared folder (the host of the server if it names none)." }
+        name:
+          type: string
+          description: >-
+            Name in the list; if missing, the name of the shared folder (the host of the server if it names none).
+            Control characters become a space, then leading and trailing whitespace is removed; the length applies after this.
 
     SourceLoginRequest:
       type: object
       additionalProperties: false
-      required: [serverUrl]
+      anyOf:
+        - required: [serverUrl]
+        - required: [confirmSourceId]
       properties:
-        serverUrl: { type: string, description: "Address of the server, `http://` or `https://`." }
+        serverUrl: { type: string, description: "Address of the server, `http://` or `https://`. Ignored with `confirmSourceId`." }
+        confirmSourceId:
+          type: string
+          description: >-
+            The ID of an account source to confirm: the login runs on its server and succeeds only for its account,
+            without changing it.
 
     SourceLogin:
       type: object
@@ -996,12 +1491,17 @@ components:
     SourceLoginState:
       type: object
       additionalProperties: false
-      required: [state, user, sourceId, error]
+      required: [state, user, sourceId, error, errorCode]
       properties:
         state: { type: string, enum: [pending, done, failed, expired] }
         user: { type: [string, "null"], description: "Set when `done`." }
         sourceId: { type: [string, "null"], description: "The source of the account, set when `done`." }
-        error: { type: [string, "null"], description: "Set when `failed`." }
+        error: { type: [string, "null"], description: "Set when `failed`, in English." }
+        errorCode:
+          description: "The code of the failure, set when `failed`."
+          anyOf:
+            - { $ref: "#/components/schemas/SourceErrorCode" }
+            - { type: "null" }
 
     SyncRequest:
       type: object
@@ -1059,13 +1559,26 @@ components:
     Client:
       type: object
       additionalProperties: false
-      required: [id, name, pairedAt, lastSeenAt, current]
+      required: [id, name, pairedAt, lastSeenAt, current, pairedVia, invitedBy]
       properties:
         id: { type: string }
         name: { type: string }
         pairedAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time }
         current: { type: boolean, description: "The requesting device." }
+        pairedVia:
+          description: >-
+            How the device paired: with the code shown on the frame (`code`), with the frame's QR code (`qr`) or with
+            an invitation (`invite`). `null` for a pairing from before the frame recorded it, or with a value this
+            version does not know. Every paired device has the same rights, however it paired.
+          anyOf:
+            - { type: string, enum: [code, qr, invite] }
+            - { type: "null" }
+        invitedBy:
+          type: [string, "null"]
+          description: >-
+            The ID of the device whose invitation was redeemed, kept after that device is revoked; `null` for any
+            other pairing.
 
     ClientUpdate:
       type: object
@@ -1085,6 +1598,7 @@ components:
       properties:
         url:
           type: string
+          format: uri
           description: Pairing link with the secret in the fragment `#pair=`, on the address the inviting device used.
         expiresAt: { type: string, format: date-time }
         qr: { $ref: "#/components/schemas/QrMatrix" }
@@ -1143,38 +1657,59 @@ components:
         place: { type: boolean, description: "Show the place name in a line below." }
         position: { $ref: "#/components/schemas/Corner" }
 
-    DisplayTime:
+    DisplayWindowTimes:
       type: string
-      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-      description: "Local time of the device as `HH:MM`, 00:00 to 23:59."
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]-(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
+      description: >-
+        An on window within its day as `HH:MM-HH:MM` in the device's local time; the start lies before the end, and
+        the end may be `24:00`. Midnight is crossed with a window to `24:00` and one from `00:00` on the next day.
+      example: "06:30-07:15"
 
-    DisplayWindow:
+    DisplayDay:
       type: object
       additionalProperties: false
-      required: ["on", "off", dim]
+      required: [windows, dim]
       description: >-
-        The display is on from `on` to `off`. An `off` before `on` ends the period on the next day; equal times keep
-        the display on for the whole day.
+        One day of the week. The display is on during the windows; windows that touch, also from `24:00` to `00:00` of
+        the next day, are one on period without switching. A day without windows keeps the display off.
       properties:
-        "on": { $ref: "#/components/schemas/DisplayTime" }
-        "off": { $ref: "#/components/schemas/DisplayTime" }
+        windows:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/DisplayWindowTimes" }
+          description: "At most four windows that do not overlap."
         dim:
           type: [string, "null"]
           pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
           description: >-
-            From this time to the end of the period the display is at `dimLevel`; `null` for no dimming. It lies after
-            `on` and before `off` along the period; with equal times any time but `on`.
+            In dim mode `fixed`, from this time the display fades over 30 minutes to `dimLevel` and keeps it to the
+            end of the on period it lies in, also across midnight, but not through a whole next day that is on from
+            `00:00` to `24:00`; `null` for no dimming. It lies after the start and before the end of one of the day's
+            windows. It stays stored in dim mode `sun` but does not apply.
+
+    DisplayWeek:
+      type: object
+      additionalProperties: false
+      required: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+      description: "The days of the week; together they hold at least one window."
+      properties:
+        monday: { $ref: "#/components/schemas/DisplayDay" }
+        tuesday: { $ref: "#/components/schemas/DisplayDay" }
+        wednesday: { $ref: "#/components/schemas/DisplayDay" }
+        thursday: { $ref: "#/components/schemas/DisplayDay" }
+        friday: { $ref: "#/components/schemas/DisplayDay" }
+        saturday: { $ref: "#/components/schemas/DisplayDay" }
+        sunday: { $ref: "#/components/schemas/DisplayDay" }
 
     DisplaySchedule:
       type: object
       additionalProperties: false
-      required: [enabled, weekdays, weekend, wakeMinutes, dimLevel]
+      required: [enabled, week, wakeMinutes, dimLevel, dimMode, place]
       properties:
         enabled:
           type: boolean
           description: "Can be switched on only while openframe is a device administrator (`GET /display`, `available`)."
-        weekdays: { $ref: "#/components/schemas/DisplayWindow", description: "Monday to Friday." }
-        weekend: { $ref: "#/components/schemas/DisplayWindow", description: "Saturday and Sunday." }
+        week: { $ref: "#/components/schemas/DisplayWeek" }
         wakeMinutes:
           type: integer
           minimum: 1
@@ -1184,7 +1719,39 @@ components:
           type: integer
           minimum: 1
           maximum: 100
-          description: "Brightness in percent from a window's `dim` time, while openframe may modify system settings."
+          description: >-
+            Brightness in percent at night, while openframe may modify system settings: in dim mode `fixed` from 30
+            minutes after a day's `dim` time, in dim mode `sun` from the end of civil dusk.
+        dimMode: { $ref: "#/components/schemas/DimMode" }
+        place:
+          description: >-
+            Where the frame stands, for dim mode `sun`; `null` without one. A result of `GET /places` can be sent
+            unchanged. It is stored only on the frame.
+          oneOf:
+            - $ref: "#/components/schemas/FramePlace"
+            - type: "null"
+
+    DimMode:
+      type: string
+      enum: [fixed, sun]
+      description: >-
+        `fixed` dims from each day's `dim` time, fading over 30 minutes from the day brightness to `dimLevel`.
+        `sun` follows the sun at `place`: the day brightness while the sun is at −0.833° or higher, `dimLevel` at −6°
+        or lower, and a fade by the sun's elevation in between, falling in the evening and rising in the morning. A
+        brightness set through `PUT /display` during the dim period (sunset to sunrise in mode `sun`) holds until it
+        ends. Mode `sun` needs a `place`.
+
+    FramePlace:
+      type: object
+      additionalProperties: false
+      required: [name, region, country, countryCode, latitude, longitude]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        region: { type: [string, "null"], maxLength: 200 }
+        country: { type: [string, "null"], maxLength: 200 }
+        countryCode: { type: [string, "null"], pattern: "^[A-Z]{2}$", description: "ISO 3166 alpha-2 code." }
+        latitude: { type: number, minimum: -90, maximum: 90, description: "Degrees." }
+        longitude: { type: number, minimum: -180, maximum: 180, description: "Degrees." }
 
     DisplayState:
       type: object
@@ -1216,7 +1783,7 @@ components:
     BrightnessState:
       type: object
       additionalProperties: false
-      required: [available, autoSupported, level, auto, dimmed]
+      required: [available, autoSupported, level, auto, dimmed, sun]
       properties:
         available: { type: boolean, description: "openframe may modify system settings and can set the brightness." }
         autoSupported: { type: boolean, description: "The device has a light sensor, so the mode `auto` is accepted." }
@@ -1226,7 +1793,25 @@ components:
           maximum: 100
           description: "Android's brightness now in percent, also without the permission; changes on the device show within 30 seconds."
         auto: { type: boolean, description: "Android's automatic brightness is on." }
-        dimmed: { type: boolean, description: "The display schedule dims the display at the moment." }
+        dimmed:
+          type: boolean
+          description: >-
+            The display schedule dims the display at the moment: from a day's `dim` time to the end of its on period,
+            or in dim mode `sun` from sunset to sunrise.
+        sun:
+          description: "Today's sun times at the frame's place in dim mode `sun`; `null` in mode `fixed`."
+          oneOf:
+            - $ref: "#/components/schemas/SunTimes"
+            - type: "null"
+
+    SunTimes:
+      type: object
+      additionalProperties: false
+      required: [sunrise, sunset]
+      description: "Sunrise and sunset (−0.833°) on the current day in the frame's time zone."
+      properties:
+        sunrise: { type: [string, "null"], format: date-time, description: "`null` if the sun does not rise that day." }
+        sunset: { type: [string, "null"], format: date-time, description: "`null` if the sun does not set that day." }
 
     Brightness:
       type: object
@@ -1234,13 +1819,16 @@ components:
       required: [mode, level]
       properties:
         mode:
-          type: string
-          enum: [system, manual, auto]
+          $ref: "#/components/schemas/BrightnessMode"
           description: >-
             `system` leaves Android's brightness alone, except while the schedule dims; `manual` sets `level`; `auto`
             switches on Android's automatic brightness. `manual` and `auto` need the permission to modify system
             settings (`GET /display`, `brightness.available`), `auto` also a light sensor.
         level: { type: integer, minimum: 1, maximum: 100, description: "Brightness in percent for the mode `manual`." }
+
+    BrightnessMode:
+      type: string
+      enum: [system, manual, auto]
 
     SlideshowState:
       type: object
@@ -1269,7 +1857,7 @@ components:
       additionalProperties: false
       required:
         [name, intervalSeconds, order, transition, transitionDurationMs, fillMode, orientation, clock, caption,
-         language, cacheBudgetMb, displaySchedule, autoUpdateCheck, brightness]
+         language, cacheBudgetMb, displaySchedule, autoUpdateCheck, brightness, videoSound]
       properties:
         name:
           type: string
@@ -1291,78 +1879,129 @@ components:
           type: boolean
           description: The frame checks GitHub for a new version by itself, every 6 hours.
         brightness: { $ref: "#/components/schemas/Brightness" }
+        videoSound:
+          type: boolean
+          description: Videos play their sound, at Android's media volume; off by default. Never while the display is off or dark.
 
     SettingsPatch:
       type: object
-      description: Like `Settings`, all fields optional, `clock`, `caption`, `displaySchedule` and `brightness` also partially. A `dim` of `null` removes a window's dim time.
+      additionalProperties: false
+      description: >-
+        Like `Settings`, all fields optional, `clock`, `caption`, `displaySchedule` and `brightness` also partially.
+        A day of `displaySchedule.week` and `displaySchedule.place` are replaced as a whole. An unknown field gives
+        400.
       properties:
-        name: { type: string }
-        intervalSeconds: { type: integer }
-        order: { type: string }
-        transition: { type: string }
-        transitionDurationMs: { type: integer }
-        fillMode: { type: string }
-        orientation: { type: string }
+        name:
+          type: string
+          description: 1 to 64 characters after control characters became spaces and the ends were trimmed, as in `Settings`.
+        intervalSeconds: { type: integer, minimum: 5, maximum: 86400 }
+        order: { $ref: "#/components/schemas/Order" }
+        transition: { $ref: "#/components/schemas/Transition" }
+        transitionDurationMs: { type: integer, minimum: 0, maximum: 5000 }
+        fillMode: { $ref: "#/components/schemas/FillMode" }
+        orientation: { $ref: "#/components/schemas/Orientation" }
         clock:
           type: object
+          additionalProperties: false
           properties:
             enabled: { type: boolean }
-            position: { type: string }
-            sizePercent: { type: integer }
-            format: { type: string }
+            position: { $ref: "#/components/schemas/Corner" }
+            sizePercent: { type: integer, minimum: 50, maximum: 300 }
+            format: { $ref: "#/components/schemas/ClockFormat" }
         caption:
           type: object
+          additionalProperties: false
           properties:
             albumTitle: { type: boolean }
             place: { type: boolean }
-            position: { type: string }
-        language: { type: string }
-        cacheBudgetMb: { type: integer }
+            position: { $ref: "#/components/schemas/Corner" }
+        language: { $ref: "#/components/schemas/FrameLanguage" }
+        cacheBudgetMb: { type: integer, minimum: 100, maximum: 10000 }
         displaySchedule:
           type: object
+          additionalProperties: false
           properties:
             enabled: { type: boolean }
-            weekdays:
-              type: object
-              properties:
-                "on": { type: string }
-                "off": { type: string }
-                dim: { type: [string, "null"] }
-            weekend:
-              type: object
-              properties:
-                "on": { type: string }
-                "off": { type: string }
-                dim: { type: [string, "null"] }
-            wakeMinutes: { type: integer }
-            dimLevel: { type: integer }
+            week: { $ref: "#/components/schemas/DisplayWeekPatch" }
+            wakeMinutes: { type: integer, minimum: 1, maximum: 120 }
+            dimLevel: { type: integer, minimum: 1, maximum: 100 }
+            dimMode: { $ref: "#/components/schemas/DimMode" }
+            place:
+              description: "The whole place, or `null` to remove it; mode `sun` needs one after the change."
+              oneOf:
+                - $ref: "#/components/schemas/FramePlace"
+                - type: "null"
         autoUpdateCheck: { type: boolean }
         brightness:
           type: object
+          additionalProperties: false
           properties:
-            mode: { type: string }
-            level: { type: integer }
+            mode: { $ref: "#/components/schemas/BrightnessMode" }
+            level: { type: integer, minimum: 1, maximum: 100 }
+        videoSound: { type: boolean }
+
+    DisplayWeekPatch:
+      type: object
+      additionalProperties: false
+      description: >-
+        Single days of the week. Each day sent replaces that day's windows and dim time as a whole; days not sent stay
+        unchanged. The week that results must hold at least one window.
+      properties:
+        monday: { $ref: "#/components/schemas/DisplayDayPatch" }
+        tuesday: { $ref: "#/components/schemas/DisplayDayPatch" }
+        wednesday: { $ref: "#/components/schemas/DisplayDayPatch" }
+        thursday: { $ref: "#/components/schemas/DisplayDayPatch" }
+        friday: { $ref: "#/components/schemas/DisplayDayPatch" }
+        saturday: { $ref: "#/components/schemas/DisplayDayPatch" }
+        sunday: { $ref: "#/components/schemas/DisplayDayPatch" }
+
+    DisplayDayPatch:
+      type: object
+      additionalProperties: false
+      required: [windows]
+      description: "Like `DisplayDay`; without `dim` the day has no dim time."
+      properties:
+        windows:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/DisplayWindowTimes" }
+        dim:
+          type: [string, "null"]
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
 
     ImageUrls:
       type: object
       additionalProperties: false
-      required: [thumb, display, full]
+      required: [thumb, display, full, video]
       properties:
-        thumb: { type: string, description: "Signed URL of the thumbnail." }
-        display: { type: string, description: "Signed URL of the display size. It changes whenever the part it shows changes." }
-        full: { type: string, description: "Signed URL of the uncropped photo, longest edge at most 2048 px." }
+        thumb: { type: string, description: "Signed URL of the thumbnail; of a video, a JPEG of its frame at one second." }
+        display: { type: string, description: "Signed URL of the display size. It changes whenever the part it shows changes. Of a video, a JPEG of its first frame." }
+        full: { type: string, description: "Signed URL of the uncropped photo, longest edge at most 2048 px; of a video, a JPEG of its frame at one second." }
+        video: { type: [string, "null"], description: "Signed URL of the video file, `null` for a photo." }
+
+    MediaType:
+      type: string
+      enum: [photo, video]
 
     Crop:
       type: object
       additionalProperties: false
       required: [x, y, zoom]
       description: >-
-        Section of a photo: a focus point as fractions of width and height after EXIF rotation, and a zoom. Zoom 1
-        fills the screen, below 1 shows more of the photo with black borders, above 1 a detail.
+        Section of a photo: a focus point as fractions of width and height of the photo as shown, after EXIF rotation
+        and its own `rotation`, and a zoom. Zoom 1 fills the screen, below 1 shows more of the photo with black borders,
+        above 1 a detail.
       properties:
         x: { type: number, minimum: 0, maximum: 1 }
         y: { type: number, minimum: 0, maximum: 1 }
         zoom: { type: number, exclusiveMinimum: 0, maximum: 4 }
+
+    Rotation:
+      type: integer
+      enum: [0, 90, 180, 270]
+      description: >-
+        The photo's own rotation, clockwise in degrees, on top of its EXIF orientation or the rotation stored in a
+        video. It is kept on the frame only and never written to the file. 0 without one.
 
     Presentation:
       type: object
@@ -1370,7 +2009,8 @@ components:
       required: [x, y, width, height, zoom]
       description: >-
         The part of the photo the frame shows with the current settings and screen: its top left corner, width and
-        height as fractions of the photo, and the zoom it is shown with, clamped to what the screen allows.
+        height as fractions of the photo as shown (after its `rotation`), and the zoom it is shown with, clamped to what
+        the screen allows.
       properties:
         x: { type: number, minimum: 0, maximum: 1 }
         y: { type: number, minimum: 0, maximum: 1 }
@@ -1382,10 +2022,16 @@ components:
       type: object
       additionalProperties: false
       required:
-        [id, source, path, album, hidden, visible, quarantined, width, height, takenAt, fileSize, version, crop, presentation,
-         urls, comment, location]
+        [id, mediaType, durationMs, source, path, album, hidden, visible, quarantined, width, height, takenAt, fileSize,
+         version, crop, rotation, presentation, urls, comment, location]
+      description: An item of the library, a photo or a video. Every item is called a photo in names and paths.
       properties:
         id: { type: string }
+        mediaType: { $ref: "#/components/schemas/MediaType" }
+        durationMs:
+          type: [integer, "null"]
+          minimum: 1
+          description: Length of a video in milliseconds, `null` for a photo.
         source:
           type: string
           pattern: "^[a-z][a-z0-9]*$"
@@ -1400,23 +2046,31 @@ components:
             The decoder crashed while rendering this version of the photo. It is never rendered or shown in the
             slideshow, and its image URLs answer 503; it keeps its comment, section and visibility. `PATCH` with
             `quarantined: false` tries it again, and a new version of the file lifts it.
-        width: { type: integer, description: "Width after EXIF rotation." }
-        height: { type: integer, description: "Height after EXIF rotation." }
-        takenAt: { type: string, format: date-time, description: "Capture date from EXIF, falling back to the file date." }
+        width:
+          type: integer
+          description: Width as shown, after EXIF rotation or the rotation stored in a video, and after the photo's own `rotation`.
+        height:
+          type: integer
+          description: Height as shown, after EXIF rotation or the rotation stored in a video, and after the photo's own `rotation`.
+        takenAt: { type: string, format: date-time, description: "Capture date from EXIF or the creation time of a video, falling back to the file date." }
         fileSize: { type: integer }
-        version: { type: integer, description: "Image version, increases with every change of the file." }
+        version: { type: integer, description: "Image version: changes with every change of the file and is never reused for another file at the same path." }
         crop:
           description: The photo's own section, `null` if the fill mode applies to it.
           oneOf:
             - $ref: "#/components/schemas/Crop"
             - type: "null"
+        rotation: { $ref: "#/components/schemas/Rotation" }
         presentation:
           $ref: "#/components/schemas/Presentation"
           description: Depends on the settings and the screen as well; a client reloads photos when the settings version changes.
         urls: { $ref: "#/components/schemas/ImageUrls" }
-        comment: { type: [string, "null"], description: "The photo's comment, `null` without one." }
+        comment:
+          type: [string, "null"]
+          maxLength: 500
+          description: The photo's comment, `null` without one; at most 500 characters, counted as Unicode code points.
         location:
-          description: Where the photo was taken, from its EXIF data; `null` without a valid position.
+          description: Where the photo was taken, from its EXIF data or the location of a video; `null` without a valid position.
           oneOf:
             - $ref: "#/components/schemas/Location"
             - type: "null"
@@ -1458,10 +2112,17 @@ components:
             breaks and other control characters become one space; an empty result removes the comment. More than 500
             code points after that is rejected with 400 naming `comment`.
         crop:
-          description: The section, or `null` to remove it so that the fill mode applies again.
+          description: >-
+            The section, or `null` to remove it so that the fill mode applies again. Given together with `rotation`, it
+            is taken in the coordinates of the new rotation.
           oneOf:
             - $ref: "#/components/schemas/Crop"
             - type: "null"
+        rotation:
+          $ref: "#/components/schemas/Rotation"
+          description: >-
+            The new rotation. Without `crop` in the same patch, the photo's section turns with the picture, so its focus
+            point stays on the same spot.
         quarantined:
           type: boolean
           enum: [false]
@@ -1501,6 +2162,72 @@ components:
           type: array
           items: { type: string }
 
+    TrashEntry:
+      type: object
+      additionalProperties: false
+      required:
+        [id, photoId, path, album, fileSize, deletedAt, purgeAfter, deletedBy, quarantined, damaged, thumb]
+      properties:
+        id: { type: string, pattern: "^[0-9]{13}-[0-9a-f]{8}$", description: "The trash ID, which changes when the entry is re-stamped after the clock was set." }
+        photoId: { type: [string, "null"], description: "The photo's former ID; `null` for a damaged entry." }
+        path: { type: [string, "null"], description: "The photo's former path in the photo folder; `null` for a damaged entry." }
+        album: { type: [string, "null"], description: "The album of `path`, `null` for a photo in no album." }
+        fileSize: { type: integer, minimum: 0, description: "Bytes of the entry." }
+        deletedAt: { type: string, format: date-time }
+        purgeAfter:
+          type: [string, "null"]
+          format: date-time
+          description: "Deleted for good after this, 7 days after `deletedAt`; `null` while the frame's clock is not yet set."
+        deletedBy: { type: [string, "null"], description: "The ID of the deleting device, `null` when unknown." }
+        quarantined: { type: boolean, description: "The photo crashed the decoder; it is never rendered." }
+        damaged: { type: boolean, description: "The entry holds no or several image files and cannot be restored." }
+        thumb:
+          type: [string, "null"]
+          description: >-
+            Signed URL of the thumbnail; `null` for an entry that is quarantined, damaged or without its saved state.
+
+    TrashList:
+      type: object
+      additionalProperties: false
+      required: [items, totalBytes]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TrashEntry" }
+        totalBytes: { type: integer, minimum: 0 }
+
+    TrashRestoreRequest:
+      type: object
+      additionalProperties: false
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items: { type: string }
+
+    TrashRestoreResult:
+      type: object
+      additionalProperties: false
+      required: [restored, missing, failed]
+      properties:
+        restored:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, photoId]
+            properties:
+              id: { type: string, description: "The trash ID." }
+              photoId: { type: string, description: "The ID of the restored photo, new if its path was taken." }
+        missing:
+          type: array
+          items: { type: string }
+        failed:
+          type: array
+          items: { type: string }
+
     SkippedFile:
       type: object
       additionalProperties: false
@@ -1510,7 +2237,7 @@ components:
         reason:
           type: string
           enum: [unsupported, corrupt, too_large, crashed]
-          description: "`unsupported`: format cannot be decoded on this device; `corrupt`: file damaged; `too_large`: over 100 megapixels or an aspect ratio over 32:1; `crashed`: the decoder crashed or hung while checking the file, which is not checked again until its size or modification time changes."
+          description: "`unsupported`: format cannot be decoded on this device, or a video no decoder of the device plays at its size and frame rate; `corrupt`: file damaged, or a video without a video track or length; `too_large`: over 100 megapixels or an aspect ratio over 32:1, or a video file over 1 GiB; `crashed`: the decoder crashed or hung while checking the file, which is not checked again until its size or modification time changes."
         fileSize: { type: integer }
         modifiedAt: { type: string, format: date-time }
 
@@ -1526,14 +2253,19 @@ components:
     Album:
       type: object
       additionalProperties: false
-      required: [name, count, hidden, overridesParent, cover]
+      required: [name, count, visibleCount, hidden, overridesParent, cover]
       properties:
         name: { type: string, description: "Folder path of the album (`holiday/2024`). The list is sorted by path." }
         count: { type: integer, description: "Photos of the album and all its sub-albums." }
+        visibleCount:
+          type: integer
+          description: |
+            Photos of the album and all its sub-albums that are visible: not hidden themselves and their album not
+            hidden, the same rule as `visible=true` of the photo list. A quarantined photo counts by this rule alone.
         hidden: { type: boolean, description: "Effective state: by the album's own setting or inherited from its parent." }
         overridesParent: { type: boolean, description: "A sub-album whose state differs from its parent's." }
         cover:
-          description: Cover image, the newest photo of the album and its sub-albums.
+          description: Cover image, the newest photo of the album and its sub-albums that is not quarantined; `null` if all are.
           oneOf:
             - $ref: "#/components/schemas/ImageUrls"
             - type: "null"
@@ -1541,11 +2273,22 @@ components:
     AlbumList:
       type: object
       additionalProperties: false
-      required: [albums]
+      required: [albums, noAlbum]
       properties:
         albums:
           type: array
           items: { $ref: "#/components/schemas/Album" }
+        noAlbum:
+          $ref: "#/components/schemas/AlbumCounts"
+          description: The photos that belong to no album, from every source.
+
+    AlbumCounts:
+      type: object
+      additionalProperties: false
+      required: [count, visibleCount]
+      properties:
+        count: { type: integer, description: "Number of photos." }
+        visibleCount: { type: integer, description: "Number of visible photos, by the rule of `Album.visibleCount`." }
 
     AlbumPatch:
       type: object
@@ -1555,10 +2298,39 @@ components:
         name: { type: string, description: "Folder path of the album." }
         hidden: { type: boolean }
 
+    PlaceList:
+      type: object
+      additionalProperties: false
+      required: [places]
+      properties:
+        places:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/PlaceResult" }
+
+    PlaceResult:
+      type: object
+      additionalProperties: false
+      required: [name, region, country, countryCode, latitude, longitude]
+      properties:
+        name: { type: string, minLength: 1, description: "Name of the place in the frame's language, else GeoNames' own name." }
+        region:
+          type: [string, "null"]
+          description: First-level region (GeoNames `admin1`) in the frame's language where the frame has it; `null` without one.
+        country:
+          type: [string, "null"]
+          description: Country in the frame's language; `null` for a place without a country or one the frame cannot name.
+        countryCode:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          description: ISO 3166 alpha-2 code; `null` without a country.
+        latitude: { type: number, minimum: -90, maximum: 90, description: "Degrees, to 1/10,000." }
+        longitude: { type: number, minimum: -180, maximum: 180, description: "Degrees, to 1/10,000." }
+
     State:
       type: object
       additionalProperties: false
-      required: [libraryVersion, settingsVersion, transitionFallback, safeMode, appVersion]
+      required: [libraryVersion, settingsVersion, transitionFallback, safeMode, appVersion, timeZone]
       properties:
         libraryVersion: { type: integer }
         settingsVersion: { type: integer }
@@ -1566,7 +2338,8 @@ components:
           type: boolean
           description: >-
             The frame changes photos instantly because its display could not keep up with the transition in the
-            settings. Changing the transition or its duration tries it again.
+            settings. Changing the transition or its duration tries it again. It refers to the settings as stored:
+            right after a `PATCH /settings` that changed the transition or its duration it is `false`.
         safeMode:
           type: boolean
           description: >-
@@ -1575,6 +2348,14 @@ components:
         appVersion:
           type: string
           description: The installed version of the app; it changes when the frame updated itself.
+        timeZone:
+          type: string
+          minLength: 1
+          description: >-
+            The device's current time zone, read on each request, as an ID that browsers accept: an IANA ID such as
+            `Europe/Berlin` as it is, a zone with a fixed offset as `UTC` or as an offset such as `+01:00`. A zone the
+            frame cannot read is `UTC`. Capture times without an offset and the display schedule are wall-clock times
+            in this zone.
 
     LogEntry:
       type: object

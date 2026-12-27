@@ -4,7 +4,9 @@
 #   tools/update-contract.sh v0.5.0
 #
 # Writes tests/contract/openapi.yaml, tests/contract/presentation-cases.json (the test cases of
-# openframe's presentation formula, for the card's crop editor) and tests/contract/OPENFRAME_VERSION.
+# openframe's presentation formula, for the card's crop editor), tests/contract/limits.json (the
+# limits of openframe's settings, such as the windows per day of the display schedule) and
+# tests/contract/OPENFRAME_VERSION.
 # CI runs it with the pinned tag and fails if the copy differs; Renovate's branches run it with the
 # new tag.
 set -euo pipefail
@@ -19,7 +21,7 @@ base=https://raw.githubusercontent.com/tycho991/openframe/$tag
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-for file in openapi.yaml fixtures/presentation-cases.json; do
+for file in openapi.yaml fixtures/presentation-cases.json fixtures/limits.json; do
   curl --fail --silent --show-error --location --retry 3 "$base/api/$file" -o "$tmp"
   mv "$tmp" "$dir/$(basename "$file")"
 done

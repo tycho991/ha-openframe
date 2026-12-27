@@ -53,6 +53,34 @@ const STRINGS = {
     hideYes: "Hide",
     hideNo: "Cancel",
     hidden: "Photo hidden",
+    weekPlan: "Week plan",
+    weekTitle: "Week plan of the display",
+    weekNow: "Now on the frame: {time}",
+    weekInactive: "The schedule is off: the frame does not switch by this week.",
+    weekHint:
+      "Drag a block to move it, its ends to change them. Double-click a free spot or press + to add a block.",
+    weekSelectHint: "Select a block to set exact times, delete it or copy its day.",
+    weekBlock: "{day}, {start} to {end}",
+    weekAdd: "Add a block on {day}",
+    weekStart: "Start",
+    weekEnd: "End",
+    weekDim: "Dim time on {day}",
+    weekDelete: "Delete block",
+    weekCopy: "Copy {day} to",
+    weekCopyButton: "Copy",
+    weekEmpty: "The week needs at least one block.",
+    weekProblemFormat: "A block is not a valid time span.",
+    weekProblemTooMany: "At most {max} blocks a day.",
+    weekProblemOverlap: "Blocks overlap.",
+    weekProblemDim: "The dim time must lie inside a block.",
+    weekProblemTimes: "The end must be after the start.",
+    weekChanged: "The week was changed on the frame.",
+    weekLoad: "Discard my changes and load it",
+    weekSave: "Save",
+    weekDiscard: "Discard",
+    weekClose: "Close",
+    weekLoading: "Loading the frame's week …",
+    weekUnsupported: "The frame has no weekly schedule yet: update openframe on it.",
   },
   de: {
     displayOff: "Display aus",
@@ -88,8 +116,41 @@ const STRINGS = {
     hideYes: "Ausblenden",
     hideNo: "Abbrechen",
     hidden: "Foto ausgeblendet",
+    weekPlan: "Wochenplan",
+    weekTitle: "Wochenplan des Displays",
+    weekNow: "Jetzt auf dem Rahmen: {time}",
+    weekInactive: "Der Zeitplan ist aus: Der Rahmen schaltet nicht nach dieser Woche.",
+    weekHint:
+      "Ziehe einen Block, um ihn zu verschieben, seine Enden, um sie zu ändern. Doppelklick auf eine freie Stelle oder + legt einen Block an.",
+    weekSelectHint: "Wähle einen Block, um genaue Zeiten zu setzen, ihn zu löschen oder seinen Tag zu kopieren.",
+    weekBlock: "{day}, {start} bis {end}",
+    weekAdd: "Block am {day} anlegen",
+    weekStart: "Beginn",
+    weekEnd: "Ende",
+    weekDim: "Dimmzeit am {day}",
+    weekDelete: "Block löschen",
+    weekCopy: "{day} kopieren nach",
+    weekCopyButton: "Kopieren",
+    weekEmpty: "Die Woche braucht mindestens einen Block.",
+    weekProblemFormat: "Ein Block ist keine gültige Zeitspanne.",
+    weekProblemTooMany: "Höchstens {max} Blöcke am Tag.",
+    weekProblemOverlap: "Blöcke überschneiden sich.",
+    weekProblemDim: "Die Dimmzeit muss in einem Block liegen.",
+    weekProblemTimes: "Das Ende muss nach dem Beginn liegen.",
+    weekChanged: "Die Woche wurde auf dem Rahmen geändert.",
+    weekLoad: "Meine Änderungen verwerfen und sie laden",
+    weekSave: "Speichern",
+    weekDiscard: "Verwerfen",
+    weekClose: "Schließen",
+    weekLoading: "Die Woche des Rahmens wird geladen …",
+    weekUnsupported: "Der Rahmen hat noch keinen Wochenplan: Aktualisiere openframe darauf.",
   },
 };
+
+/** A text with its `{name}` placeholders filled in. */
+export function fill(template, values) {
+  return template.replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));
+}
 
 /** The card's texts in the user's language, English for any language but German. */
 export function strings(language) {
@@ -256,6 +317,8 @@ export function cardState(hass, config) {
     // A plain link to the frame's address, for every user: a browser that is not paired sees the
     // frame's pairing dialog
     webUi: webUiButton(hass, deviceId, config, text),
+    // The week plan edits the frame's settings: for administrators only
+    weekPlan: { shown: hass.user?.is_admin === true, enabled: true, label: text.weekPlan },
   };
 
   return {
