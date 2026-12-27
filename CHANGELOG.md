@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/tycho991/ha-openframe/compare/v0.4.0...v0.5.0) (2026-12-27)
+
+
+### Features
+
+* link to the frame's web UI on the dashboard card ([#29](https://github.com/tycho991/ha-openframe/issues/29)) ([934c4f4](https://github.com/tycho991/ha-openframe/commit/934c4f4324a35a02e8e886c57d55f2202e544d9a))
+* weekly display schedule actions and week plan on the card ([#32](https://github.com/tycho991/ha-openframe/issues/32)) ([cfdf4d4](https://github.com/tycho991/ha-openframe/commit/cfdf4d4fde0ffcfd87fbf8f0b16ff25290b40554))
+
 ## [0.4.0](https://github.com/tycho991/ha-openframe/compare/v0.3.2...v0.4.0) (2026-11-16)
 
 
