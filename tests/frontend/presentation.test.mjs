@@ -32,12 +32,12 @@ test("matches every case of openframe's table within 1/10,000", () => {
 });
 
 test("gives the zoom range of the editor", () => {
-  // 4000×3000 on 1920×1200: fully visible at 0.833, one original pixel per screen pixel at 2.083
+  // 4000×3000 on 1920×1200: fully visible at 0.833, up to 4 whatever the resolution
   const range = zoomRange({ width: 4000, height: 3000 }, { width: 1920, height: 1200 });
   assert.ok(Math.abs(range.min - 0.8333) < 1e-4);
-  assert.ok(Math.abs(range.max - 2.0833) < 1e-4);
-  // A photo smaller than the screen allows 1 at most
-  assert.equal(zoomRange({ width: 800, height: 600 }, { width: 1920, height: 1200 }).max, 1);
+  assert.equal(range.max, 4);
+  // Also a photo smaller than the screen: the frame enlarges it
+  assert.equal(zoomRange({ width: 800, height: 600 }, { width: 1920, height: 1200 }).max, 4);
 });
 
 test("puts the screen in the frame's orientation", () => {
