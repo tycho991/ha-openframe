@@ -170,13 +170,15 @@ class FakeFrame:
             "cacheBudgetMb": 500,
             "displaySchedule": {
                 "enabled": False,
-                "weekdays": {"on": "07:00", "off": "22:00", "dim": None},
-                "weekend": {"on": "08:00", "off": "23:00", "dim": None},
+                "week": default_week(),
                 "wakeMinutes": 5,
                 "dimLevel": 20,
+                "dimMode": "fixed",
+                "place": None,
             },
             "autoUpdateCheck": True,
             "brightness": {"mode": "system", "level": 80},
+            "videoSound": False,
         }
     )
     display: dict[str, Any] = field(
@@ -191,6 +193,7 @@ class FakeFrame:
                 "level": 80,
                 "auto": False,
                 "dimmed": False,
+                "sun": None,
             },
         }
     )
@@ -208,6 +211,8 @@ class FakeFrame:
             "installAllowed": True,
         }
     )
+    # The device's time zone, as GET /state reports it
+    time_zone: str = "Europe/Berlin"
     library_version: int = 1
     settings_version: int = 1
     transition_fallback: bool = False
@@ -327,6 +332,8 @@ class FakeFrame:
                 "lastSyncAt": None,
                 "ok": None,
                 "error": None,
+                "errorCode": None,
+                "rejected": False,
                 "added": 0,
                 "updated": 0,
                 "removed": 0,
@@ -381,6 +388,8 @@ class FakeFrame:
         signature = f"{self.signature_hour}.sig{photo.id[-6:]}"
         return {
             "id": photo.id,
+            "mediaType": "photo",
+            "durationMs": None,
             "source": photo.source,
             "path": photo.path,
             "album": photo.album,
@@ -393,11 +402,13 @@ class FakeFrame:
             "fileSize": 2_500_000,
             "version": photo.version,
             "crop": photo.crop,
+            "rotation": 0,
             "presentation": {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0, "zoom": 1.0},
             "urls": {
                 "thumb": f"{base}?size=thumb&v={photo.version}&t={signature}",
                 "display": f"{base}?size=display&v={photo.version}&p={photo.part}&t={signature}",
                 "full": f"{base}?size=full&v={photo.version}&t={signature}",
+                "video": None,
             },
             "comment": photo.comment,
             "location": None
@@ -412,6 +423,7 @@ class FakeFrame:
             "transitionFallback": self.transition_fallback,
             "safeMode": self.safe_mode,
             "appVersion": self.info["appVersion"],
+            "timeZone": self.time_zone,
         }
 
     def slideshow_json(self) -> dict[str, Any]:
@@ -434,12 +446,18 @@ class FakeFrame:
                 {
                     "name": name,
                     "count": len(members),
+                    "visibleCount": sum(1 for p in members if self.visible(p)),
                     "hidden": hidden,
                     "overridesParent": parent is not None and hidden != self.album_hidden(parent),
                     "cover": None if not members else self.photo_json(members[-1])["urls"],
                 }
             )
-        return {"albums": albums}
+        loose = [p for p in self.photos if p.album is None]
+        no_album = {
+            "count": len(loose),
+            "visibleCount": sum(1 for p in loose if self.visible(p)),
+        }
+        return {"albums": albums, "noAlbum": no_album}
 
     # -- HTTP --------------------------------------------------------------------------------
 
@@ -637,6 +655,8 @@ class FakeFrame:
             "pairedAt": NOW,
             "lastSeenAt": NOW,
             "current": True,
+            "pairedVia": "code",
+            "invitedBy": None,
         }
         return web.json_response({"token": token, "client": client}, status=201)
 
@@ -689,7 +709,15 @@ class FakeFrame:
             if key not in merged:
                 fields[key] = "Unknown field."
             elif isinstance(value, dict):
-                merged[key].update(value)
+                week = value.get("week") if key == "displaySchedule" else None
+                merged[key].update({k: v for k, v in value.items() if k != "week"})
+                if week is not None:
+                    # Each day sent replaces that day; without `dim` the day has none
+                    for day, patch in week.items():
+                        merged[key]["week"][day] = {
+                            "windows": list(patch["windows"]),
+                            "dim": patch.get("dim"),
+                        }
             else:
                 merged[key] = value
         if not 5 <= merged["intervalSeconds"] <= 86400:
@@ -700,6 +728,7 @@ class FakeFrame:
             fields["displaySchedule.enabled"] = "openframe is not a device administrator."
         if not 1 <= merged["displaySchedule"]["dimLevel"] <= 100:
             fields["displaySchedule.dimLevel"] = "Must be between 1 and 100."
+        fields.update(week_errors(merged["displaySchedule"]["week"]))
         brightness = self.display["brightness"]
         mode = merged["brightness"]["mode"]
         if mode not in ("system", "manual", "auto"):
@@ -867,6 +896,43 @@ OPERATIONS = {
     ("GET", "sources"): "listSources",
     ("GET", "update"): "getUpdate",
 }
+
+
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def default_week() -> dict[str, dict[str, Any]]:
+    """The week of a new frame: 07:00 to 22:00 on workdays, 08:00 to 23:00 at the weekend."""
+    return {
+        day: {"windows": ["07:00-22:00" if i < 5 else "08:00-23:00"], "dim": None}
+        for i, day in enumerate(DAYS)
+    }
+
+
+def _minutes(time: str) -> int:
+    hours, minutes = time.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
+def week_errors(week: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """openframe's rules of the week, with its field paths and messages."""
+    fields: dict[str, str] = {}
+    for day in DAYS:
+        windows = [tuple(_minutes(t) for t in w.split("-")) for w in week[day]["windows"]]
+        path = f"displaySchedule.week.{day}"
+        if any(start >= end for start, end in windows):
+            fields[f"{path}.windows"] = "A window must end after it starts."
+            continue
+        ordered = sorted(windows)
+        if any(a[1] > b[0] for a, b in itertools.pairwise(ordered)):
+            fields[f"{path}.windows"] = "Windows must not overlap."
+            continue
+        dim = week[day]["dim"]
+        if dim is not None and not any(s < _minutes(dim) < e for s, e in windows):
+            fields[f"{path}.dim"] = "The dim time must lie inside one of the day's windows."
+    if not fields and not any(week[day]["windows"] for day in DAYS):
+        fields["displaySchedule.week"] = "The week needs at least one window."
+    return fields
 
 
 def error(

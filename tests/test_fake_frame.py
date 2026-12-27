@@ -131,9 +131,21 @@ async def test_mode_auto_switches_on_automatic_brightness(frame: FakeFrame) -> N
     assert frame.display["brightness"]["auto"] is True
 
 
-async def test_dim_level_out_of_range(frame: FakeFrame) -> None:
-    status, answer = await _call(frame, "PATCH", "/settings", {"displaySchedule": {"dimLevel": 0}})
-    assert (status, list(answer["error"]["fields"])) == (400, ["displaySchedule.dimLevel"])
+async def test_overlapping_windows_refused(frame: FakeFrame) -> None:
+    week = {"monday": {"windows": ["06:00-09:00", "08:00-10:00"]}}
+    status, answer = await _call(frame, "PATCH", "/settings", {"displaySchedule": {"week": week}})
+    assert status == 400
+    assert list(answer["error"]["fields"]) == ["displaySchedule.week.monday.windows"]
+    assert frame.settings["displaySchedule"]["week"]["monday"]["windows"] == ["07:00-22:00"]
+
+
+async def test_day_of_the_week_replaced_whole(frame: FakeFrame) -> None:
+    week = {"tuesday": {"windows": ["06:30-07:15", "16:00-22:30"]}}
+    status, settings = await _call(frame, "PATCH", "/settings", {"displaySchedule": {"week": week}})
+    assert status == 200
+    days = settings["displaySchedule"]["week"]
+    assert days["tuesday"] == {"windows": ["06:30-07:15", "16:00-22:30"], "dim": None}
+    assert days["monday"] == {"windows": ["07:00-22:00"], "dim": None}
 
 
 async def test_frame_before_the_brightness(frame: FakeFrame) -> None:
