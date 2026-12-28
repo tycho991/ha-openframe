@@ -3,7 +3,7 @@
 // sends the input. It reads the week through `openframe/subscribe_display_schedule`, so a change
 // made elsewhere reaches it within one poll, and saves it with `openframe.set_display_schedule`.
 
-import { fill } from "./model.js";
+import { errorText, fill } from "./model.js";
 import {
   DAYS,
   DAY_MINUTES,
@@ -179,7 +179,7 @@ class OpenframeWeekEditor extends HTMLElement {
         device_id: deviceId,
       })
       .catch((err) => {
-        this._error = { day: null, message: err?.message ?? String(err) };
+        this._error = { day: null, message: errorText(err, this._text) };
         this._render();
         return null;
       });
@@ -829,7 +829,7 @@ class OpenframeWeekEditor extends HTMLElement {
       this._state = saved({ ...this._state, edited: week });
     } catch (err) {
       // The integration's translated message, at the day the frame names; the edits stay
-      this._error = { day: refusedDay(err), message: err?.message ?? String(err) };
+      this._error = { day: refusedDay(err), message: errorText(err, this._text) };
     }
     this._saving = false;
     this._render();

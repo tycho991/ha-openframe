@@ -9,7 +9,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_CLIENT_ID
+from .const import CONF_ALL_USERS, CONF_ALLOWED_USERS, CONF_CLIENT_ID
 from .coordinator import OpenframeConfigEntry
 
 # The pairing, the frame's address, signed image URLs, and what names a person's photos, folders,
@@ -42,6 +42,11 @@ async def async_get_config_entry_diagnostics(
         data["albums"] = len(data["albums"])
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
+        "options": {
+            CONF_ALL_USERS: entry.options.get(CONF_ALL_USERS, False),
+            # Whom the owner chose is private; their number is enough
+            CONF_ALLOWED_USERS: len(entry.options.get(CONF_ALLOWED_USERS, [])),
+        },
         "last_update_success": coordinator.last_update_success,
         "data": async_redact_data(data, TO_REDACT),
     }

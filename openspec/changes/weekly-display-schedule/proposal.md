@@ -27,7 +27,7 @@ opening the frame's web UI.
 ### Out of scope
 
 - A sensor or calendar entity for the schedule's periods.
-- Editing the week for users without administrator rights.
+- Editing the week for users without administrator rights; the change `choose-card-users` adds it.
 
 ## Capabilities
 

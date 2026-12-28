@@ -6,6 +6,11 @@ DOMAIN: Final = "openframe"
 
 CONF_CLIENT_ID: Final = "client_id"
 
+# Options of a frame: who besides administrators may use the card's functions that change photos
+# and the week plan
+CONF_ALL_USERS: Final = "all_users"
+CONF_ALLOWED_USERS: Final = "allowed_users"
+
 DEFAULT_PORT: Final = 8080
 
 # The device name the frame lists in its paired devices

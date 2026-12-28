@@ -53,6 +53,22 @@
       "unexpected_answer": "The frame answered the pairing check unexpectedly: {message}"
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Who may change photos and the week plan",
+        "description": "Administrators always may. The users allowed here also get the buttons \"Choose section\", \"Hide photo\" and \"Week plan\" on the card of {name}.",
+        "data": {
+          "all_users": "All users",
+          "allowed_users": "Users"
+        },
+        "data_description": {
+          "all_users": "Every user who may control the frame, also guest accounts, wall tablets and accounts added later. The choice below is kept but has no effect.",
+          "allowed_users": "The accounts without administrator rights. The right belongs to the account, so everyone who uses it has it."
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "safe_mode": {

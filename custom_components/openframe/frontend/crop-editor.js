@@ -7,6 +7,7 @@
 // It keeps the photo it was opened for: the WebSocket answer is read once.
 
 import { ZOOM_STEP, changeCrop, editorView, pinch, wheelFactor } from "./crop-model.js";
+import { errorText } from "./model.js";
 
 // The frame's share of the stage's width at most, and the stage's height around the frame
 const FRAME_WIDTH = 0.7;
@@ -69,6 +70,7 @@ class OpenframeCropEditor extends HTMLElement {
    */
   open({ hass, deviceId, data, text }) {
     this._hass = hass;
+    this._text = text;
     this._deviceId = deviceId;
     this._photo = data.photo;
     this._size = { width: data.photo.width, height: data.photo.height };
@@ -240,7 +242,7 @@ class OpenframeCropEditor extends HTMLElement {
       this._dialog.close();
     } catch (err) {
       // The message of the integration's translated error; the editor stays open
-      this._error.textContent = err?.message ?? String(err);
+      this._error.textContent = errorText(err, this._text);
       this._error.hidden = false;
       for (const button of buttons) {
         button.disabled = false;

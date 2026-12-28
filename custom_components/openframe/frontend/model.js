@@ -53,6 +53,7 @@ const STRINGS = {
     hideYes: "Hide",
     hideNo: "Cancel",
     hidden: "Photo hidden",
+    notAllowed: "You may not change this frame. Ask an administrator of Home Assistant.",
     weekPlan: "Week plan",
     weekTitle: "Week plan of the display",
     weekNow: "Now on the frame: {time}",
@@ -116,6 +117,7 @@ const STRINGS = {
     hideYes: "Ausblenden",
     hideNo: "Abbrechen",
     hidden: "Foto ausgeblendet",
+    notAllowed: "Du darfst diesen Rahmen nicht ändern. Frag einen Administrator von Home Assistant.",
     weekPlan: "Wochenplan",
     weekTitle: "Wochenplan des Displays",
     weekNow: "Jetzt auf dem Rahmen: {time}",
@@ -150,6 +152,16 @@ const STRINGS = {
 /** A text with its `{name}` placeholders filled in. */
 export function fill(template, values) {
   return template.replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));
+}
+
+/**
+ * What the card shows for a failed call: the message, which the integration translates. Home
+ * Assistant's own refusal of a user has none, only the word "Unauthorized", with a code of its own
+ * for a WebSocket command and the code of any error for an action.
+ */
+export function errorText(err, text) {
+  const message = err?.message ?? String(err);
+  return err?.code === "unauthorized" || message === "Unauthorized" ? text.notAllowed : message;
 }
 
 /** The card's texts in the user's language, English for any language but German. */
@@ -317,8 +329,8 @@ export function cardState(hass, config) {
     // A plain link to the frame's address, for every user: a browser that is not paired sees the
     // frame's pairing dialog
     webUi: webUiButton(hass, deviceId, config, text),
-    // The week plan edits the frame's settings: for administrators only
-    weekPlan: { shown: hass.user?.is_admin === true, enabled: true, label: text.weekPlan },
+    // The week plan edits the frame's settings: not for every user
+    weekPlan: { shown: mayChange(hass.user, image), enabled: true, label: text.weekPlan },
   };
 
   return {
@@ -331,10 +343,21 @@ export function cardState(hass, config) {
     caption,
     buttons,
     photoId,
-    // Changing photos is for administrators, and only while a photo is on screen and the frame is
-    // itself
-    tools: photoTools(Boolean(photo) && !safeMode && hass.user?.is_admin === true, text),
+    // Not for every user, and only while a photo is on screen and the frame is itself
+    tools: photoTools(Boolean(photo) && !safeMode && mayChange(hass.user, image), text),
   };
+}
+
+/**
+ * Whether the user may change photos and the week plan: an administrator, or whom the frame's
+ * options allow, as the photo's entity tells. The integration checks it again.
+ */
+function mayChange(user, image) {
+  if (!user) {
+    return false;
+  }
+  const { all_users_may_change: all, allowed_users: chosen } = image?.attributes ?? {};
+  return user.is_admin === true || all === true || (Array.isArray(chosen) && chosen.includes(user.id));
 }
 
 /** The button that opens the frame's web UI in a new tab. */

@@ -8,6 +8,7 @@ import {
   cardState,
   editorLabel,
   editorSchema,
+  errorText,
   frameDevices,
   languageOf,
   strings,
@@ -330,7 +331,7 @@ class OpenframeCard extends HTMLElement {
     try {
       data = await hass.callWS({ type: "openframe/photo", device_id: deviceId });
     } catch (err) {
-      this._notify(err?.message ?? String(err));
+      this._notify(errorText(err, strings(languageOf(this._hass))));
       return;
     }
     if (!data.photo) {
@@ -378,7 +379,7 @@ class OpenframeCard extends HTMLElement {
         );
         this._showNotice(strings(languageOf(this._hass)).hidden);
       } catch (err) {
-        this._notify(err?.message ?? String(err));
+        this._notify(errorText(err, strings(languageOf(this._hass))));
       }
       return;
     }

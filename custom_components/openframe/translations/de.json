@@ -53,6 +53,22 @@
       "unexpected_answer": "Der Rahmen hat bei der Prüfung der Kopplung unerwartet geantwortet: {message}"
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wer Fotos und Wochenplan ändern darf",
+        "description": "Administratoren dürfen es immer. Wer hier erlaubt ist, bekommt auf der Karte von {name} ebenfalls die Knöpfe „Ausschnitt wählen“, „Foto ausblenden“ und „Wochenplan“.",
+        "data": {
+          "all_users": "Alle Benutzer",
+          "allowed_users": "Benutzer"
+        },
+        "data_description": {
+          "all_users": "Jeder Benutzer, der den Rahmen steuern darf, auch Gastkonten, Wandtablets und später angelegte Konten. Die Auswahl darunter bleibt gespeichert, ist aber ohne Wirkung.",
+          "allowed_users": "Die Konten ohne Administratorrechte. Das Recht gehört zum Konto: Es gilt für alle, die es benutzen."
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "safe_mode": {

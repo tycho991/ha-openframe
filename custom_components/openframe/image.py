@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .const import CONF_ALL_USERS, CONF_ALLOWED_USERS
 from .coordinator import OpenframeConfigEntry, OpenframeCoordinator
 from .entity import OpenframeEntity
 
@@ -50,6 +51,7 @@ class CurrentPhotoImage(OpenframeEntity, ImageEntity):
     """The part of the photo on screen that the frame shows."""
 
     _attr_content_type = "image/jpeg"
+    _unrecorded_attributes = frozenset({CONF_ALLOWED_USERS})
 
     def __init__(self, hass: HomeAssistant, coordinator: OpenframeCoordinator) -> None:
         OpenframeEntity.__init__(self, coordinator, "current_photo")
@@ -64,9 +66,16 @@ class CurrentPhotoImage(OpenframeEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """The screen format, so that a card can draw the photo in the frame's shape."""
+        """The screen format, so that a card can draw the photo in the frame's shape, and who may
+        use the card's functions that change the frame, so that it shows them their buttons."""
         width, height = screen_size(self.data.info, self.data.settings)
-        return {"screen_width": width, "screen_height": height}
+        options = self.coordinator.config_entry.options
+        return {
+            "screen_width": width,
+            "screen_height": height,
+            "all_users_may_change": options.get(CONF_ALL_USERS, False),
+            CONF_ALLOWED_USERS: options.get(CONF_ALLOWED_USERS, []),
+        }
 
     @callback
     def _handle_coordinator_update(self) -> None:
