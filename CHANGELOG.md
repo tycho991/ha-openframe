@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/tycho991/ha-openframe/compare/v0.5.1...v0.6.0) (2026-12-28)
+
+
+### Features
+
+* let the owner allow other users to change photos and the week plan ([#36](https://github.com/tycho991/ha-openframe/issues/36)) ([fdbf71a](https://github.com/tycho991/ha-openframe/commit/fdbf71a68c4b576c99b9c3fa85591e7f4ff47577))
+
 ## [0.5.1](https://github.com/tycho991/ha-openframe/compare/v0.5.0...v0.5.1) (2026-12-28)
 
 
