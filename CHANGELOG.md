@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/tycho991/ha-openframe/compare/v0.5.0...v0.5.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* make short blocks editable and keep the week plan's edits predictable ([#33](https://github.com/tycho991/ha-openframe/issues/33)) ([64825c1](https://github.com/tycho991/ha-openframe/commit/64825c1cb6d9490c538f0ab162818de41196882a))
+
 ## [0.5.0](https://github.com/tycho991/ha-openframe/compare/v0.4.0...v0.5.0) (2026-12-27)
 
 
