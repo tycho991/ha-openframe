@@ -31,6 +31,10 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
   change `unlisted-folders-and-week-grid-fixes` corrects them in the web UI. Verify: `node --test` cases for the model;
   in Chromium: every scenario of the three requirements, and a time typed digit by digit.
 
+- [x] 3.4 Hidden dim times, short blocks, keys and the fields' errors, as openframe's change `webadmin-review-fixes-2`
+  corrects them in the web UI. Verify: `node --test` cases for the model; in Chromium, Firefox and WebKit: every scenario
+  of the four requirements.
+
 ## 4. Documentation and checks
 
 - [x] 4.1 README: the two actions with a YAML example that copies one frame's week to another, and the week plan on

@@ -55,6 +55,46 @@ When the last block of a day is deleted, the dialog SHALL also clear the day's d
 - **WHEN** Tuesday holds one block and the dim time 07:30, and the block is deleted
 - **THEN** Tuesday has no window and no dim time, and Save is enabled
 
+### Requirement: Hidden dim times on the card
+In the dim mode `sun` a dim time that the grid hides SHALL NOT block saving. Save SHALL leave out the dim times that lie in no block of their day and keep the others.
+
+#### Scenario: Block shortened past a hidden dim time
+- **WHEN** Monday has the dim time 21:00, the dim mode is `sun`, and the user shortens Monday's block to end at 20:00 and saves
+- **THEN** no message appears, and the card sends the block and no dim time for Monday
+
+### Requirement: Short blocks on the card
+Every block SHALL be resizable by dragging its ends, down to 15 minutes, with the mouse and, once it is selected, with a finger; the selected block SHALL show where. A block narrower than 44 px SHALL take a touch in an area of 44 × 44 px around it within its day. A touch on a block SHALL belong to that block; between two blocks the nearer one SHALL take it.
+
+#### Scenario: One hour with the mouse
+- **WHEN** a new block lies at 08:00–09:00 and the user drags its right end one hour to the right
+- **THEN** the block lies at 08:00–10:00
+
+#### Scenario: Finger beside a block of 15 minutes
+- **WHEN** the dialog is 360 px wide and the user taps 15 px beside the middle of the block 12:00–12:15
+- **THEN** the block is selected and no block is added
+
+#### Scenario: Double tap on a block
+- **WHEN** no block is selected and the user taps a block twice in quick succession
+- **THEN** the block is selected, the rows stay in place, and no day gets a new block
+
+### Requirement: Keys in the week plan
+One press of the Delete key SHALL remove one block, also while the key is held; afterwards the focus SHALL be on the "+" of the same day. A key pressed together with Alt, Ctrl or Meta SHALL NOT change the week and SHALL keep its meaning in the browser.
+
+#### Scenario: Delete held down
+- **WHEN** Monday has three blocks and the user holds Delete on the first one
+- **THEN** two blocks remain and the focus is on Monday's "+"
+
+#### Scenario: Back in the history
+- **WHEN** a block has the focus and the user presses Alt and the left arrow
+- **THEN** the block keeps its times
+
+### Requirement: Errors of the week plan's fields
+The start, end and dim fields SHALL be marked as invalid while the day breaks a rule about them, and SHALL refer to that message.
+
+#### Scenario: Dim time outside the block
+- **WHEN** the user sets Wednesday's dim time to 23:00 with a block until 22:00
+- **THEN** the dim field is marked as invalid, and its description is the message at Wednesday
+
 ### Requirement: Saving the week from the card
 While the edited week differs from the frame's, the dialog SHALL offer Save and Discard. Save SHALL call `openframe.set_display_schedule` with all seven days for the card's frame; Discard SHALL restore the frame's week. A refusal SHALL show the frame's message in the dialog and keep the edits.
 

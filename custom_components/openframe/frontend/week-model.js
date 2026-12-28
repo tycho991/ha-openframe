@@ -123,11 +123,38 @@ export function copyDay(week, from, to) {
   return next;
 }
 
+/** Whether the day has no dim time, or one inside one of its blocks. */
+function dimFits(day) {
+  if (day.dim === null || day.dim === undefined) {
+    return true;
+  }
+  const dim = parseTime(day.dim);
+  return (
+    dim !== null &&
+    day.windows.map(parseWindow).some((b) => b !== null && dim > b.start && dim < b.end)
+  );
+}
+
+/**
+ * The week without the dim times that lie in no block of their day: the grid does not show them in
+ * the dim mode `sun`, and the frame would refuse them.
+ */
+export function dropUnfitDims(week) {
+  const next = { ...week };
+  for (const key of DAYS) {
+    if (!dimFits(week[key])) {
+      next[key] = { ...week[key], dim: null };
+    }
+  }
+  return next;
+}
+
 /**
  * openframe's rules of the week, as the frame checks them: per day the problems found
- * (`format`, `tooMany`, `overlap`, `dim`), and whether the week has no window at all.
+ * (`format`, `tooMany`, `overlap`, `dim`), and whether the week has no window at all. Without
+ * `dims` the dim times are left out, for the dim mode that hides them.
  */
-export function checkWeek(week) {
+export function checkWeek(week, dims = true) {
   const days = {};
   for (const key of DAYS) {
     const day = week[key];
@@ -143,11 +170,8 @@ export function checkWeek(week) {
     if (sorted.some((b, i) => i > 0 && b.start < sorted[i - 1].end)) {
       problems.push("overlap");
     }
-    if (day.dim !== null && day.dim !== undefined) {
-      const dim = parseTime(day.dim);
-      if (dim === null || !sorted.some((b) => dim > b.start && dim < b.end)) {
-        problems.push("dim");
-      }
+    if (dims && !dimFits(day)) {
+      problems.push("dim");
     }
     if (problems.length > 0) {
       days[key] = problems;
@@ -177,16 +201,22 @@ export function localNow(date, zone) {
   };
 }
 
-/** What a key does to the focused block; `null` for other keys. */
-export function keyAction(key, shift) {
+/**
+ * What a keyboard event does to the focused block; `null` for other keys, for those of the
+ * browser's shortcuts, and for a held Delete, which removes one block only.
+ */
+export function keyAction({ key, shiftKey, altKey, ctrlKey, metaKey, repeat }) {
+  if (altKey || ctrlKey || metaKey) {
+    return null;
+  }
   if (key === "Delete" || key === "Backspace") {
-    return { kind: "delete" };
+    return repeat ? null : { kind: "delete" };
   }
   const delta = key === "ArrowRight" ? SNAP : key === "ArrowLeft" ? -SNAP : 0;
   if (delta === 0) {
     return null;
   }
-  return shift ? { kind: "end", delta } : { kind: "move", delta };
+  return shiftKey ? { kind: "end", delta } : { kind: "move", delta };
 }
 
 /** The block after a key's move or change of its end, within the day. */
@@ -198,6 +228,40 @@ export function applyKey(day, index, action) {
   return action.kind === "move"
     ? moveBlock(day, index, block, action.delta)
     : resizeBlock(day, index, block, "end", block.end + action.delta);
+}
+
+/** Pixels at each end of a block that change its start or end instead of moving it. */
+const EDGE = 10;
+/** The smallest touch target. */
+const TARGET = 44;
+
+/**
+ * What a press at `x` does to the block from `left` to `right`, all in pixels of a day's row that
+ * is `row` wide: `"move"`, `"start"`, `"end"`, or `null` if the press is not the block's. With the
+ * mouse every block has two ends and a middle. A finger needs more room: a block narrower than a
+ * touch target also takes a press beside it, which moves its end on that side once it is
+ * `selected`.
+ */
+export function pressMode(x, { left, right }, row, { touch, selected }) {
+  const width = right - left;
+  if (x >= left && x <= right) {
+    const edge = touch ? (width > 3 * EDGE ? EDGE : 0) : Math.min(EDGE, width / 3);
+    if (x - left < edge) {
+      return "start";
+    }
+    return right - x < edge ? "end" : "move";
+  }
+  if (!touch || width >= TARGET) {
+    return null;
+  }
+  const from = clamp((left + right - TARGET) / 2, 0, Math.max(0, row - TARGET));
+  if (x < from || x > from + TARGET) {
+    return null;
+  }
+  if (!selected) {
+    return "move";
+  }
+  return x < left ? "start" : "end";
 }
 
 /** The day names in `language`, short and long, from a Monday (2026-10-19) onwards. */
@@ -243,9 +307,9 @@ export function unsaved(state) {
   return !sameWeek(state.edited, state.saved);
 }
 
-/** Whether Save is possible: there are edits and no day breaks a rule. */
-export function canSave(state) {
-  const check = checkWeek(state.edited);
+/** Whether Save is possible: there are edits and no day breaks a rule; `dims` as for `checkWeek`. */
+export function canSave(state, dims = true) {
+  const check = checkWeek(state.edited, dims);
   return unsaved(state) && Object.keys(check.days).length === 0 && !check.empty;
 }
 

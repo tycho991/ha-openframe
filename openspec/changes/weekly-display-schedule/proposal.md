@@ -39,7 +39,8 @@ opening the frame's web UI.
 ### Modified Capabilities
 
 - `dashboard-card`: new requirements "Week plan on the card", "Editing the week on the card", "Saving the week from
-  the card" and "Week changed elsewhere while editing".
+  the card", "Week changed elsewhere while editing", "Hidden dim times on the card", "Short blocks on the card", "Keys in
+  the week plan" and "Errors of the week plan's fields".
 
 ## Impact
 
