@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
 ### Requirement: Week plan on the card
-For administrators, the card SHALL offer a "Week plan" button that opens a dialog with the frame's week as a grid: a row for each day from Monday to Sunday, an axis from 00:00 to 24:00, the windows as blocks, and in dim mode `fixed` each day's dim time as a mark. Today's row and the current time SHALL be marked in the frame's time zone. The button SHALL be hidden for other users and while the frame is unavailable.
+For administrators and users the frame's options allow (`card-access`), the card SHALL offer a "Week plan" button that opens a dialog with the frame's week as a grid: a row for each day from Monday to Sunday, an axis from 00:00 to 24:00, the windows as blocks, and in dim mode `fixed` each day's dim time as a mark. Today's row and the current time SHALL be marked in the frame's time zone. The button SHALL be hidden for other users and while the frame is unavailable.
 
 #### Scenario: Open the week plan
 - **WHEN** an administrator presses "Week plan" and Tuesday holds `06:30-07:15` and `16:00-22:30`
 - **THEN** the dialog shows two blocks on Tuesday, 06:30–07:15 and 16:00–22:30
 
 #### Scenario: User without administrator rights
-- **WHEN** a user without administrator rights opens a dashboard with the card
+- **WHEN** a user without administrator rights whom the frame's options do not allow opens a dashboard with the card
 - **THEN** the card shows no "Week plan" button
 
 #### Scenario: Frame in another time zone

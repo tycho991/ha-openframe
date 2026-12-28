@@ -61,8 +61,8 @@ and the time line.
 
 `week-model.js` holds the same pure functions as openframe's `week.ts` (parse, rules, snap, move, resize, add,
 delete, copy), tested with `node --test` on the same cases; `week-editor.js` draws the dialog and handles pointer and
-key events. The card shows the button only for `hass.user.is_admin` and while the frame is available. Save calls
-`openframe.set_display_schedule` through `callService` with the card's device as target.
+key events. The card shows the button only for `hass.user.is_admin`, with `choose-card-users` also for the
+users the frame's options allow, and while the frame is available. Save calls `openframe.set_display_schedule` through `callService` with the card's device as target.
 
 A press becomes a drag from 4 pixels on, and `touch-action: pan-y` leaves vertical swipes to the dialog. Times that
 give no block are kept as typed beside the week, not in it, so the edited week always holds valid windows. A change of

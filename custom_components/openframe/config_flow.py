@@ -3,7 +3,8 @@
 ``user`` reads the frame's info without a token, ``pair`` asks the frame to show a code and
 exchanges the code the user types for a token, and a frame without the slideshow API is refused
 after its new pairing is revoked again. ``reauth`` pairs again with a code, ``reconfigure`` takes a
-new address for the same frame and keeps the token.
+new address for the same frame and keeps the token. The options choose who besides administrators
+may use the card's functions that change photos and the week plan.
 """
 
 from __future__ import annotations
@@ -19,10 +20,20 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
+from .access import is_choosable
 from .api import (
     OpenframeClient,
     OpenframeConnectionError,
@@ -31,6 +42,8 @@ from .api import (
 )
 from .const import (
     API_VERSION,
+    CONF_ALL_USERS,
+    CONF_ALLOWED_USERS,
     CONF_CLIENT_ID,
     DEFAULT_PORT,
     DEVICE_NAME,
@@ -68,6 +81,11 @@ class OpenframeConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host = ""
         self._port = DEFAULT_PORT
         self._info: dict[str, Any] = {}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OpenframeOptionsFlow:
+        return OpenframeOptionsFlow()
 
     def _client(self, token: str | None = None) -> OpenframeClient:
         return OpenframeClient(async_get_clientsession(self.hass), self._host, self._port, token)
@@ -264,4 +282,39 @@ class OpenframeConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(ADDRESS_SCHEMA, suggested),
             errors=errors,
+        )
+
+
+class OpenframeOptionsFlow(OptionsFlowWithReload):
+    """Who besides administrators may use the card's functions that change the frame."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        names = {
+            user.id: user.name or user.id
+            for user in await self.hass.auth.async_get_users()
+            if is_choosable(user)
+        }
+        users = [
+            SelectOptionDict(value=user_id, label=name)
+            for user_id, name in sorted(names.items(), key=lambda item: item[1].casefold())
+        ]
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_ALL_USERS, default=False): BooleanSelector(),
+                probatio.Required(CONF_ALLOWED_USERS, default=list): SelectSelector(
+                    SelectSelectorConfig(options=users, multiple=True, mode=SelectSelectorMode.LIST)
+                ),
+            }
+        )
+        options = self.config_entry.options
+        # A deleted account is no longer offered and goes with the next save
+        chosen = [user for user in options.get(CONF_ALLOWED_USERS, []) if user in names]
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {**options, CONF_ALLOWED_USERS: chosen}
+            ),
+            description_placeholders={"name": self.config_entry.title},
         )

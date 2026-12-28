@@ -98,13 +98,30 @@ show_web_ui_link: false
 
 After an update of the integration, reload the page in the browser once to get the new card.
 
+### Who sees the buttons that change the frame
+
+"Choose section", "Hide photo" and "Week plan" are for Home Assistant administrators. To allow them
+to others, open Settings › Devices & services › openframe and press the gear next to the frame; only
+administrators can. Each frame has its own two options, and nobody is allowed at first:
+
+- **Users**: tick the accounts that may use the three functions. Accounts without a tick, such as
+  one for guests, and accounts added later do not get them.
+- **All users**: every user who may control the frame, also guest accounts, wall tablets and
+  accounts added later. The ticks are kept and apply again once this is off.
+
+The right belongs to the account, so everyone who uses a shared account has it. The integration
+checks it too, not only the card: the actions `openframe.set_photo_hidden`,
+`openframe.set_photo_crop` and `openframe.set_display_schedule` are refused for everyone else.
+Their other uses come with the right, such as hiding or showing another photo by its ID. In safe
+mode only administrators see the "Week plan" button.
+
 ### Choosing the section and hiding the photo
 
 ![The crop editor: the whole photo behind the frame's shape, the shown part inside](docs/crop-editor.png)
 
-For Home Assistant administrators the card shows two buttons on the photo, while a photo is on
-screen and the frame is not in safe mode; they need Home Assistant 2026.10 and openframe 0.6.0 or
-later, like the integration.
+For Home Assistant administrators and the users you allow, the card shows two buttons on the photo,
+while a photo is on screen and the frame is not in safe mode; they need Home Assistant 2026.10 and
+openframe 0.6.0 or later, like the integration.
 
 - **Choose section** opens an editor for the photo on screen. The frame's shape stays fixed and the
   whole photo moves behind it: drag to move the section; pinch, the mouse wheel or − and + zoom,
@@ -118,10 +135,11 @@ later, like the integration.
 
 ### Week plan
 
-For Home Assistant administrators the card shows a **Week plan** button while the frame answers. It
-opens the week of the frame's display schedule as a grid, as in the frame's web UI: a row for each
-day from Monday to Sunday, the on windows as blocks, and in dim mode `fixed` each day's dim time as
-a mark. Today's row and the current time follow the frame's time zone, not the browser's.
+For Home Assistant administrators and the users you allow, the card shows a **Week plan** button
+while the frame answers. It opens the week of the frame's display schedule as a grid, as in the
+frame's web UI: a row for each day from Monday to Sunday, the on windows as blocks, and in dim mode
+`fixed` each day's dim time as a mark. Today's row and the current time follow the frame's time
+zone, not the browser's.
 
 - Drag a block to move it, its ends to change them; both snap to 15 minutes. The arrow keys move
   the selected block, Shift with an arrow changes its end, Delete removes it.
@@ -196,7 +214,8 @@ on the device page when they are no longer needed.
 The integration adds actions that change a frame's photos and albums. They target frames as
 devices: in the automation editor, pick the frame; in YAML, give its device ID, the last part of
 the address of the frame's page under Settings › Devices & services › Devices. Administrators,
-automations and scripts may run them; for other users Home Assistant refuses them.
+automations and scripts may run them, and users allowed in the frame's options may run
+`set_photo_hidden` and `set_photo_crop`; for other users Home Assistant refuses them.
 
 | Action | Fields | Response |
 |---|---|---|
@@ -227,7 +246,8 @@ Two actions read and write the week of a frame's display schedule, in the format
 API: the days `monday` to `sunday`, each with `windows`, a list of on windows as `HH:MM-HH:MM`, and
 `dim`, the time from which the display dims in dim mode `fixed`, or `null`. The output of the first
 is valid input for the second. They target frames as devices, also by area or by an entity of the
-frame; administrators, automations and scripts may run them.
+frame; administrators, automations and scripts may run them, and users allowed in the frame's
+options may run `set_display_schedule` if every targeted frame allows them.
 
 | Action | Fields | Response |
 |---|---|---|

@@ -10,6 +10,7 @@ import {
   cardState,
   editorLabel,
   editorSchema,
+  errorText,
   fill,
   findEntities,
   frameDevices,
@@ -400,4 +401,63 @@ test("Week plan on the card › hidden while the frame is unavailable", () => {
 test("texts fill their placeholders", () => {
   assert.equal(fill("{day}, {start} to {end}", { day: "Monday", start: "06:30", end: "07:15" }), "Monday, 06:30 to 07:15");
   assert.equal(fill("{unknown}", {}), "{unknown}");
+});
+
+// -- Users the frame's options allow ---------------------------------------------------------
+
+const ALEX = { id: "u2", name: "Alex", is_admin: false };
+
+/** The three buttons of the card for a user, with these attributes of the photo's entity. */
+function shownFor(user, attributes, change = () => {}) {
+  const h = hass((c) => {
+    c.user = user;
+    setState(c, IMAGE, c.states[IMAGE].state, attributes);
+    change(c);
+  });
+  const { tools, buttons } = cardState(h, config);
+  return [tools.crop.shown, tools.hide.shown, buttons.weekPlan.shown];
+}
+
+test("Chosen users › the three buttons for the chosen user, none for a guest account", () => {
+  const chosen = { all_users_may_change: false, allowed_users: ["u2"] };
+  assert.deepEqual(shownFor(ALEX, chosen), [true, true, true]);
+  assert.deepEqual(shownFor({ ...ALEX, id: "u3" }, chosen), [false, false, false]);
+  assert.deepEqual(shownFor(ADMIN, chosen), [true, true, true]);
+  assert.deepEqual(shownFor(undefined, chosen), [false, false, false], "without a user");
+});
+
+test("All users › the three buttons for every user, also with nobody chosen", () => {
+  const all = { all_users_may_change: true, allowed_users: [] };
+  assert.deepEqual(shownFor(ALEX, all), [true, true, true]);
+  assert.deepEqual(shownFor(undefined, all), [false, false, false], "without a user");
+});
+
+test("no buttons for other users with an integration that does not name the allowed users", () => {
+  assert.deepEqual(shownFor(ALEX, {}), [false, false, false]);
+  assert.deepEqual(shownFor(ALEX, { allowed_users: "u2" }), [false, false, false]);
+});
+
+test("a chosen user without a photo and in safe mode", () => {
+  const chosen = { all_users_may_change: false, allowed_users: ["u2"] };
+  const noPhoto = shownFor(ALEX, chosen, (c) => setState(c, IMAGE, "unknown", chosen));
+  assert.deepEqual(noPhoto, [false, false, true]);
+  // The photo's entity is unavailable then and tells nothing about the users
+  const safeMode = (c) => {
+    setState(c, SAFE_MODE, "on");
+    c.states[IMAGE] = { ...c.states[IMAGE], state: "unavailable", attributes: {} };
+  };
+  assert.deepEqual(shownFor(ALEX, chosen, safeMode), [false, false, false]);
+  assert.deepEqual(shownFor(ADMIN, chosen, safeMode), [false, false, true]);
+});
+
+test("a refused user reads what it means, other errors keep the integration's message", () => {
+  const refusal = { code: "unauthorized", message: "Unauthorized" };
+  assert.match(errorText(refusal, strings("en")), /^You may not change this frame/);
+  assert.match(errorText(refusal, strings("de")), /^Du darfst diesen Rahmen nicht ändern/);
+  // An action's refusal has the code of any error
+  const action = { code: "home_assistant_error", message: "Unauthorized" };
+  assert.equal(errorText(action, strings("en")), strings("en").notAllowed);
+  const failed = { code: "home_assistant_error", message: "The frame is in safe mode" };
+  assert.equal(errorText(failed, strings("de")), "The frame is in safe mode");
+  assert.equal(errorText("lost", strings("en")), "lost");
 });

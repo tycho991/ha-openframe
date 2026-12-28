@@ -8,18 +8,23 @@ opens the editor only for the photo on screen.
 ``openframe/subscribe_display_schedule`` sends the week plan the frame's display schedule: whether
 it is on, the dim mode, the frame's time zone and the week, at once and again whenever a poll of
 the frame changes them. The dialog sees a change made in the web UI without polling of its own.
+
+Both are for administrators and the users the frame's options allow (`access.py`).
 """
 
 from __future__ import annotations
 
 import asyncio
+from functools import wraps
 from typing import Any
 
 import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import device_registry as dr
 
+from .access import may_change
 from .const import DOMAIN
 from .coordinator import FrameData, OpenframeConfigEntry
 from .entity import run_command
@@ -36,7 +41,27 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_subscribe_display_schedule)
 
 
-@websocket_api.require_admin
+def require_may_change(
+    func: websocket_api.WebSocketCommandHandler,
+) -> websocket_api.WebSocketCommandHandler:
+    """Refuse a user who may not change the frame of the message's device; to such a user an
+    unknown device looks the same."""
+
+    @wraps(func)
+    def with_check(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    ) -> None:
+        user = connection.user
+        if not user.is_admin:
+            entry = _entry_of_device(hass, msg["device_id"])
+            if entry is None or not may_change(hass, user, entry):
+                raise Unauthorized
+        func(hass, connection, msg)
+
+    return with_check
+
+
+@require_may_change
 @websocket_api.websocket_command({vol.Required("type"): "openframe/photo", "device_id": str})
 @websocket_api.async_response
 async def websocket_photo(
@@ -69,7 +94,7 @@ async def websocket_photo(
     )
 
 
-@websocket_api.require_admin
+@require_may_change
 @websocket_api.websocket_command(
     {vol.Required("type"): "openframe/subscribe_display_schedule", "device_id": str}
 )
@@ -120,7 +145,7 @@ def _entry_of_device(hass: HomeAssistant, device_id: str) -> OpenframeConfigEntr
         (
             entry
             for entry in hass.config_entries.async_loaded_entries(DOMAIN)
-            if entry.entry_id in device.config_entries
+            if entry.entry_id == device.config_entry_id
         ),
         None,
     )

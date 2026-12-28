@@ -56,7 +56,7 @@ A frame that refuses the week or does not answer SHALL NOT stop the action for t
 - **THEN** the action fails for that frame with the frame's message, and its week stays unchanged
 
 ### Requirement: Targets and rights of the schedule actions
-Both actions SHALL target openframe frames as devices, also by area or by an entity of the frame, and SHALL ignore devices of other integrations in the target. A target without a frame SHALL fail. Both actions SHALL be allowed for administrators, automations and scripts, and refused for users without administrator rights.
+Both actions SHALL target openframe frames as devices, also by area or by an entity of the frame, and SHALL ignore devices of other integrations in the target. A target without a frame SHALL fail. Both actions SHALL be allowed for administrators, automations and scripts, and refused for users without administrator rights, except `set_display_schedule` where the frames' options allow it (`card-access`).
 
 #### Scenario: Area with two frames
 - **WHEN** `openframe.set_display_schedule` targets an area with two frames

@@ -2,7 +2,8 @@
 albums) and on its display schedule (read and replace the week).
 
 The actions target frames as devices and are registered once, for administrators, automations
-and scripts. A photo action without a photo ID acts on the photo each targeted frame shows at the
+and scripts; the three behind the card's buttons also for the users a frame's options allow
+(`access.py`). A photo action without a photo ID acts on the photo each targeted frame shows at the
 moment the action runs.
 """
 
@@ -11,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import mimetypes
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,12 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import (
@@ -30,6 +36,7 @@ from homeassistant.helpers.service import (
     async_register_admin_service,
 )
 
+from .access import may_change
 from .api import OpenframeAuthError, OpenframeResponseError, UploadFile
 from .const import DOMAIN, PHOTO_ID_PATTERN, WEEK_OPENFRAME_VERSION
 from .coordinator import OpenframeCoordinator
@@ -46,6 +53,9 @@ UPLOAD_PHOTO = "upload_photo"
 SET_ALBUM_HIDDEN = "set_album_hidden"
 GET_DISPLAY_SCHEDULE = "get_display_schedule"
 SET_DISPLAY_SCHEDULE = "set_display_schedule"
+
+# The actions behind the card's buttons, which a frame's options can allow to other users
+CARD_ACTIONS = {SET_PHOTO_HIDDEN, SET_PHOTO_CROP, SET_DISPLAY_SCHEDULE}
 
 ATTR_PHOTO_ID = "photo_id"
 ATTR_HIDDEN = "hidden"
@@ -109,7 +119,8 @@ RECORD_FIELDS = ("id", "album", "path", "hidden", "visible", "comment", "crop")
 
 
 def async_setup_services(hass: HomeAssistant) -> None:
-    """Register the photo and album actions for administrators, automations and scripts."""
+    """Register the actions for administrators, automations and scripts, and those of the card
+    also for the users a frame's options allow."""
     actions: list[tuple[str, Callable[..., Awaitable[ServiceResponse]], Any, SupportsResponse]] = [
         (SET_PHOTO_HIDDEN, _set_photo_hidden, SET_PHOTO_HIDDEN_SCHEMA, SupportsResponse.OPTIONAL),
         (
@@ -136,9 +147,42 @@ def async_setup_services(hass: HomeAssistant) -> None:
         ),
     ]
     for name, handler, schema, supports_response in actions:
-        async_register_admin_service(
-            hass, DOMAIN, name, handler, schema, supports_response=supports_response
-        )
+        if name in CARD_ACTIONS:
+            hass.services.async_register(
+                DOMAIN, name, _for_allowed_users(handler), schema, supports_response
+            )
+        else:
+            async_register_admin_service(
+                hass, DOMAIN, name, handler, schema, supports_response=supports_response
+            )
+
+
+def _for_allowed_users(
+    handler: Callable[[ServiceCall], Awaitable[ServiceResponse]],
+) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
+    """Refuse a user who may not change every targeted frame, before anything is sent to one.
+
+    Like Home Assistant's admin services, a call without a user (an automation) runs.
+    """
+
+    async def check(call: ServiceCall) -> ServiceResponse:
+        if call.context.user_id:
+            user = await call.hass.auth.async_get_user(call.context.user_id)
+            if user is None:
+                raise UnknownUser(context=call.context)
+            if not user.is_admin:
+                targets = await async_extract_config_entry_ids(call)
+                # Also a frame that is not loaded now: it may be once the action looks it up
+                frames = [
+                    entry
+                    for entry in call.hass.config_entries.async_entries(DOMAIN)
+                    if entry.entry_id in targets
+                ]
+                if not frames or not all(may_change(call.hass, user, entry) for entry in frames):
+                    raise Unauthorized(context=call.context)
+        return await handler(call)
+
+    return check
 
 
 # -- Actions -------------------------------------------------------------------------------

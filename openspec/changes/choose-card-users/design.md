@@ -65,6 +65,9 @@ change.
 The image entity is unavailable in safe mode. An allowed user therefore has no "Week plan" button then, while an
 administrator keeps it. This is accepted: safe mode is a state for administrators.
 
+Home Assistant reports the refusal of a user only as "Unauthorized". The card shows a text of its own in the user's
+language instead.
+
 ### 4. The scope of the actions stays as it is
 
 `set_display_schedule` can also switch the schedule on or off. Every user can do that already with the frame's switch,
