@@ -15,12 +15,14 @@ import {
   copyDay,
   dayNames,
   discard,
+  dropUnfitDims,
   keyAction,
   loadPending,
   localNow,
   moveBlock,
   openWeek,
   parseWindow,
+  pressMode,
   receiveWeek,
   refusedDay,
   removeBlock,
@@ -36,6 +38,7 @@ const LIMITS = JSON.parse(
 
 const day = (windows, dim = null) => ({ windows, dim });
 const empty = day([]);
+const press = (key, more = {}) => ({ key, shiftKey: false, repeat: false, ...more });
 const week = (days = {}) => ({
   monday: day(["07:00-22:00"]),
   tuesday: day(["07:00-22:00"]),
@@ -144,10 +147,24 @@ describe("Editing the week on the card", () => {
 
   test("Keyboard", () => {
     const d = day(["06:00-08:00"]);
-    assert.deepEqual(applyKey(d, 0, keyAction("ArrowRight", false)).windows, ["06:15-08:15"]);
-    assert.deepEqual(applyKey(d, 0, keyAction("ArrowLeft", true)).windows, ["06:00-07:45"]);
-    assert.deepEqual(keyAction("Delete", false), { kind: "delete" });
-    assert.equal(keyAction("a", false), null);
+    assert.deepEqual(applyKey(d, 0, keyAction(press("ArrowRight"))).windows, ["06:15-08:15"]);
+    assert.deepEqual(applyKey(d, 0, keyAction(press("ArrowLeft", { shiftKey: true }))).windows, ["06:00-07:45"]);
+    assert.deepEqual(keyAction(press("Delete")), { kind: "delete" });
+    assert.equal(keyAction(press("a")), null);
+  });
+
+  test("Delete held down removes one block; a held arrow goes on moving it", () => {
+    assert.equal(keyAction(press("Delete", { repeat: true })), null);
+    assert.equal(keyAction(press("Backspace", { repeat: true })), null);
+    assert.deepEqual(keyAction(press("ArrowRight", { repeat: true })), { kind: "move", delta: 15 });
+  });
+
+  test("Back in the history: the browser's shortcuts do nothing to the block", () => {
+    for (const modifier of ["altKey", "ctrlKey", "metaKey"]) {
+      for (const key of ["ArrowLeft", "ArrowRight", "Delete", "Backspace"]) {
+        assert.equal(keyAction(press(key, { [modifier]: true })), null, `${modifier} ${key}`);
+      }
+    }
   });
 
   test("Copy Monday to the workdays", () => {
@@ -198,6 +215,66 @@ describe("Editing the week on the card", () => {
       {},
     );
     assert.deepEqual(checkWeek(week({ sunday: day([], "21:00") })).days, { sunday: ["dim"] });
+  });
+});
+
+describe("Hidden dim times on the card", () => {
+  const unfit = week({
+    monday: day(["07:00-20:00"], "21:00"),
+    tuesday: day(["07:00-22:00"], "21:00"),
+    wednesday: day([], "21:00"),
+  });
+
+  test("Block shortened past a hidden dim time: it does not block saving", () => {
+    const state = { ...openWeek(week()), edited: unfit };
+    assert.deepEqual(checkWeek(unfit).days, { monday: ["dim"], wednesday: ["dim"] });
+    assert.equal(canSave(state), false);
+    assert.deepEqual(checkWeek(unfit, false).days, {});
+    assert.equal(canSave(state, false), true);
+  });
+
+  test("only those that lie in no block are dropped", () => {
+    const dropped = dropUnfitDims(unfit);
+    assert.deepEqual(dropped.monday, day(["07:00-20:00"]));
+    assert.deepEqual(dropped.tuesday, day(["07:00-22:00"], "21:00"));
+    assert.deepEqual(dropped.wednesday, empty);
+    assert.equal(unfit.monday.dim, "21:00");
+  });
+});
+
+describe("Short blocks on the card", () => {
+  const mouse = { touch: false, selected: false };
+  const finger = { touch: true, selected: false };
+  const again = { touch: true, selected: true };
+
+  test("two ends and a middle for the mouse, however short the block is", () => {
+    for (const width of [12, 24, 60]) {
+      const box = { left: 100, right: 100 + width };
+      assert.equal(pressMode(101, box, 600, mouse), "start");
+      assert.equal(pressMode(100 + width / 2, box, 600, mouse), "move");
+      assert.equal(pressMode(99 + width, box, 600, mouse), "end");
+      assert.equal(pressMode(99, box, 600, mouse), null);
+    }
+    assert.equal(pressMode(109, { left: 100, right: 400 }, 600, mouse), "start");
+    assert.equal(pressMode(111, { left: 100, right: 400 }, 600, mouse), "move");
+  });
+
+  test("a finger hits it within 44 px, and its ends beside it once it is selected", () => {
+    const box = { left: 100, right: 112 };
+    for (const x of [84, 106, 128]) {
+      assert.equal(pressMode(x, box, 240, finger), "move", String(x));
+    }
+    assert.equal(pressMode(83, box, 240, finger), null);
+    assert.equal(pressMode(129, box, 240, finger), null);
+    assert.equal(pressMode(90, box, 240, again), "start");
+    assert.equal(pressMode(106, box, 240, again), "move");
+    assert.equal(pressMode(120, box, 240, again), "end");
+  });
+
+  test("the 44 px stay inside the day at its edges", () => {
+    assert.equal(pressMode(43, { left: 0, right: 12 }, 240, finger), "move");
+    assert.equal(pressMode(197, { left: 228, right: 240 }, 240, finger), "move");
+    assert.equal(pressMode(195, { left: 228, right: 240 }, 240, finger), null);
   });
 });
 

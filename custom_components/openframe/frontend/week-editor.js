@@ -15,6 +15,7 @@ import {
   copyDay,
   dayNames,
   discard,
+  dropUnfitDims,
   formatTime,
   keyAction,
   loadPending,
@@ -23,6 +24,7 @@ import {
   openWeek,
   parseTime,
   parseWindow,
+  pressMode,
   receiveWeek,
   refusedDay,
   removeBlock,
@@ -32,24 +34,26 @@ import {
   unsaved,
 } from "./week-model.js";
 
-// Pixels at each end of a block that change its start or end instead of moving it
-const EDGE = 10;
 // Pixels to the side from which a press on a block becomes a drag
 const DRAG_MIN = 4;
 
 const STYLE = `
   [hidden] { display: none !important; }
+  /* At the top, not centered: it grows when a block is selected, and the rows must stay in place */
   dialog {
-    border: 0; border-radius: 12px; padding: 16px; box-sizing: border-box;
+    margin: 40px auto auto; border: 0; border-radius: 12px; padding: 16px; box-sizing: border-box;
     width: min(900px, calc(100vw - 16px)); max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 80px);
     background: var(--card-background-color, #fff); color: var(--primary-text-color, #000);
     --accent: var(--primary-color, #03a9f4); --outline: var(--divider-color, #ccc);
     --danger: var(--error-color, #db4437); --muted: var(--secondary-text-color, #666);
   }
   dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   @media (max-width: 600px) {
-    dialog { padding: 8px; width: calc(100vw - 8px); max-width: calc(100vw - 8px); }
+    dialog {
+      margin-top: 8px; padding: 8px; width: calc(100vw - 8px); max-width: calc(100vw - 8px);
+      max-height: calc(100dvh - 16px);
+    }
   }
   h2 { margin: 0 0 8px; font-size: 1.2em; font-weight: 500; }
   .content { display: grid; gap: 8px; min-width: 0; }
@@ -82,6 +86,8 @@ const STYLE = `
     border-radius: 6px; box-sizing: border-box;
     background: repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px),
       var(--outline) calc(25% - 1px), var(--outline) 25%);
+    /* As for the blocks: a finger beside a short one drags it, a vertical swipe scrolls */
+    touch-action: pan-y;
   }
   .row.invalid .track { border-color: var(--danger); }
   .inactive .block { opacity: 0.55; }
@@ -93,6 +99,12 @@ const STYLE = `
   .block.selected {
     background: var(--accent); outline: 2px solid var(--primary-text-color, #000); outline-offset: 1px;
   }
+  /* The ends that can be dragged */
+  .block.selected::before, .block.selected::after {
+    content: ""; position: absolute; top: 50%; left: -4px; width: 6px; height: 16px;
+    transform: translateY(-50%); border-radius: 3px; background: var(--primary-text-color, #000);
+  }
+  .block.selected::after { right: -4px; left: auto; }
   .dim {
     position: absolute; top: 0; bottom: 0; width: 3px; transform: translateX(-50%);
     background: var(--primary-text-color, #000); pointer-events: none;
@@ -131,6 +143,8 @@ const STYLE = `
 const percent = (minutes) => `${(minutes / DAY_MINUTES) * 100}%`;
 // `24:00` cannot stand in a time field; there it is `00:00`, which reads back as the end of the day
 const fieldTime = (minutes) => formatTime(minutes % DAY_MINUTES);
+// The message at a day in the grid, which the fields of the panel refer to
+const dayErrorId = (day) => `w-error-${day}`;
 
 class OpenframeWeekEditor extends HTMLElement {
   constructor() {
@@ -141,6 +155,8 @@ class OpenframeWeekEditor extends HTMLElement {
     this._selected = null;
     this._copyTo = [];
     this._drag = null;
+    // Whether the last press on a row belonged to a block
+    this._pressed = false;
     // The times as typed while they give no block, see _draft
     this._typed = null;
     this._error = null;
@@ -273,7 +289,7 @@ class OpenframeWeekEditor extends HTMLElement {
     const draft = this._draft();
     this._typed = draft;
     save.hidden = discardButton.hidden = !unsaved(state) && !draft;
-    save.disabled = this._saving || !canSave(state) || draft !== null;
+    save.disabled = this._saving || !canSave(state, this._showDim()) || draft !== null;
     discardButton.disabled = this._saving;
 
     const focused = this.shadowRoot.activeElement;
@@ -287,7 +303,7 @@ class OpenframeWeekEditor extends HTMLElement {
     content.querySelector(".inactive-hint").textContent =
       this._info?.enabled === false ? text.weekInactive : "";
     this._renderGrid(content.querySelector(".grid"));
-    const check = checkWeek(state.edited);
+    const check = checkWeek(state.edited, this._showDim());
     const weekError = content.querySelector(".week-error");
     const general = this._error && !this._error.day ? this._error.message : null;
     weekError.textContent = [check.empty ? text.weekEmpty : null, general].filter(Boolean).join(" ");
@@ -296,6 +312,7 @@ class OpenframeWeekEditor extends HTMLElement {
       this._renderPanel(content.querySelector(".panel"));
     }
     this._renderTimes();
+    this._renderFieldErrors(check);
     this._renderNow();
     if (focusKey && !focused.isConnected) {
       this.shadowRoot.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
@@ -322,6 +339,7 @@ class OpenframeWeekEditor extends HTMLElement {
     content.querySelector(".grid").setAttribute("aria-label", text.weekTitle);
   }
 
+  /** The dim mode `sun` hides the days' dim times. */
   _showDim() {
     return (this._info?.dimMode ?? "fixed") === "fixed";
   }
@@ -341,7 +359,7 @@ class OpenframeWeekEditor extends HTMLElement {
 
   _renderGrid(grid) {
     const state = this._state;
-    const check = checkWeek(state.edited);
+    const check = checkWeek(state.edited, this._showDim());
     grid.replaceChildren();
     const axis = document.createElement("div");
     axis.className = "axis";
@@ -366,6 +384,10 @@ class OpenframeWeekEditor extends HTMLElement {
       const track = document.createElement("div");
       track.className = "track";
       track.addEventListener("dblclick", (e) => this._addAt(e, key));
+      track.addEventListener("pointerdown", (e) => this._pointerDown(e, key));
+      track.addEventListener("pointermove", (e) => this._pointerMove(e));
+      track.addEventListener("pointerup", () => this._pointerUp());
+      track.addEventListener("pointercancel", () => this._pointerCancel());
       state.edited[key].windows.forEach((window, index) => {
         const block = parseWindow(window);
         if (block) {
@@ -388,6 +410,7 @@ class OpenframeWeekEditor extends HTMLElement {
       if (messages.length > 0) {
         const error = document.createElement("p");
         error.className = "error day-error";
+        error.id = dayErrorId(key);
         error.setAttribute("role", "alert");
         error.textContent = `${this._names[key].long}: ${messages.join(" ")}`;
         grid.append(error);
@@ -400,14 +423,11 @@ class OpenframeWeekEditor extends HTMLElement {
     button.type = "button";
     button.className = "block";
     button.dataset.focusKey = `block-${key}-${index}`;
+    button.dataset.index = index;
     const isSelected = this._selected?.day === key && this._selected.index === index;
     button.classList.toggle("selected", isSelected);
     button.setAttribute("aria-pressed", String(isSelected));
     this._placeBlock(button, key, block);
-    button.addEventListener("pointerdown", (e) => this._pointerDown(e, key, index, block));
-    button.addEventListener("pointermove", (e) => this._pointerMove(e, button));
-    button.addEventListener("pointerup", (e) => this._pointerUp(e));
-    button.addEventListener("pointercancel", () => this._pointerCancel());
     button.addEventListener("focus", () => {
       if (!isSelected && !this._drag) {
         this._select(key, index);
@@ -589,13 +609,30 @@ class OpenframeWeekEditor extends HTMLElement {
     const error = this._content.querySelector(".times-error");
     error.hidden = !draft;
     error.textContent = draft ? this._text.weekProblemTimes : "";
-    for (const input of this._content.querySelectorAll("#w-start, #w-end")) {
-      if (draft) {
-        input.setAttribute("aria-invalid", "true");
-        input.setAttribute("aria-describedby", error.id);
+  }
+
+  /** Marks the panel's fields whose value a message is about, and points them to that message. */
+  _renderFieldErrors(check) {
+    if (!this._content.querySelector(".panel-title")) {
+      return;
+    }
+    const { day } = this._selected;
+    const problems = check.days[day] ?? [];
+    const windows = problems.includes("format") || problems.includes("overlap");
+    const times = this._draft() ? "w-times-error" : windows ? dayErrorId(day) : null;
+    const errors = {
+      "w-start": times,
+      "w-end": times,
+      "w-dim": problems.includes("dim") ? dayErrorId(day) : null,
+    };
+    for (const [id, error] of Object.entries(errors)) {
+      const input = this._content.querySelector(`#${id}`);
+      if (error) {
+        input?.setAttribute("aria-invalid", "true");
+        input?.setAttribute("aria-describedby", error);
       } else {
-        input.removeAttribute("aria-invalid");
-        input.removeAttribute("aria-describedby");
+        input?.removeAttribute("aria-invalid");
+        input?.removeAttribute("aria-describedby");
       }
     }
   }
@@ -610,23 +647,52 @@ class OpenframeWeekEditor extends HTMLElement {
     this._render();
   }
 
-  _pointerDown(event, day, index, block) {
+  /**
+   * The block of `track` that a press belongs to, and what it does to it: the pressed one, or for a
+   * finger the nearest one whose touch target it hits.
+   */
+  _pressedBlock(event, day, track) {
+    const row = track.getBoundingClientRect();
+    const x = event.clientX - row.left;
+    const touch = event.pointerType !== "mouse";
+    const own = event.target.closest(".block");
+    let best = null;
+    for (const button of own ? [own] : track.querySelectorAll(".block")) {
+      const rect = button.getBoundingClientRect();
+      const place = { left: rect.left - row.left, right: rect.right - row.left };
+      const index = Number(button.dataset.index);
+      const selected = this._selected?.day === day && this._selected.index === index;
+      const mode = (at) => pressMode(at, place, row.width, { touch, selected });
+      // The grips of the selected block stick out of it a little; a press there is one on its end
+      const inside = Math.min(place.right, Math.max(place.left, x));
+      const found = mode(x) ?? (own ? mode(inside) : null);
+      const distance = Math.max(place.left - x, x - place.right, 0);
+      if (found && (!best || distance < best.distance)) {
+        best = { button, index, mode: found, distance, width: row.width };
+      }
+    }
+    return best;
+  }
+
+  _pointerDown(event, day) {
     if (event.button !== 0) {
       return;
     }
-    const target = event.currentTarget;
-    const rect = target.getBoundingClientRect();
-    const offset = event.clientX - rect.left;
-    const edges = rect.width > 3 * EDGE;
-    const mode = edges && offset < EDGE ? "start" : edges && offset > rect.width - EDGE ? "end" : "move";
+    const pressed = this._pressedBlock(event, day, event.currentTarget);
+    this._pressed = pressed !== null;
+    if (!pressed) {
+      return;
+    }
+    const { button: target, index, mode, width } = pressed;
     this._drag = {
       day,
       index,
-      origin: block,
+      button: target,
+      origin: parseWindow(this._state.edited[day].windows[index]),
       before: this._state.edited[day],
       moved: false,
       x: event.clientX,
-      width: target.parentElement.getBoundingClientRect().width,
+      width,
       mode,
     };
     if (this._selected?.day !== day || this._selected.index !== index) {
@@ -648,7 +714,7 @@ class OpenframeWeekEditor extends HTMLElement {
     }
   }
 
-  _pointerMove(event, button) {
+  _pointerMove(event) {
     const drag = this._drag;
     if (!drag || drag.width === 0) {
       return;
@@ -657,7 +723,7 @@ class OpenframeWeekEditor extends HTMLElement {
       // Back where it began: the times from before, which need not lie on a quarter hour
       if (drag.moved) {
         this._setDay(drag.day, drag.before);
-        this._placeBlock(button, drag.day, drag.origin);
+        this._placeBlock(drag.button, drag.day, drag.origin);
       }
       return;
     }
@@ -669,14 +735,14 @@ class OpenframeWeekEditor extends HTMLElement {
         ? moveBlock(day, drag.index, drag.origin, delta)
         : resizeBlock(day, drag.index, drag.origin, drag.mode, drag.origin[drag.mode] + delta);
     this._setDay(drag.day, next);
-    this._placeBlock(button, drag.day, parseWindow(next.windows[drag.index]));
+    this._placeBlock(drag.button, drag.day, parseWindow(next.windows[drag.index]));
   }
 
-  _pointerUp(event) {
+  /** The browser ends the pointer capture by itself. */
+  _pointerUp() {
     if (!this._drag) {
       return;
     }
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
     this._drag = null;
     this._render();
   }
@@ -705,7 +771,7 @@ class OpenframeWeekEditor extends HTMLElement {
   }
 
   _keyDown(event, day, index) {
-    const action = keyAction(event.key, event.shiftKey);
+    const action = keyAction(event);
     if (!action) {
       return;
     }
@@ -726,27 +792,32 @@ class OpenframeWeekEditor extends HTMLElement {
 
   _addAt(event, day) {
     const track = event.currentTarget;
-    if (event.target !== track) {
+    // A double tap beside a short block belongs to that block
+    if (event.target !== track || this._pressed) {
       return;
     }
     const rect = track.getBoundingClientRect();
     this._add(day, ((event.clientX - rect.left) / rect.width) * DAY_MINUTES);
   }
 
+  /** The focus goes to the day's "+": it would stay on the next block, or get lost with the button. */
   _remove(day, index) {
+    this.shadowRoot.querySelector(`[data-focus-key="add-${day}"]`)?.focus();
     this._setDay(day, removeBlock(this._state.edited[day], index));
     this._selected = null;
     this._render();
   }
 
   async _save() {
-    if (!canSave(this._state) || this._draft()) {
+    const dims = this._showDim();
+    if (!canSave(this._state, dims) || this._draft()) {
       return;
     }
     this._saving = true;
     this._error = null;
     this._render();
-    const week = this._state.edited;
+    // Hidden dim times that lie in no block any more would be refused
+    const week = dims ? this._state.edited : dropUnfitDims(this._state.edited);
     try {
       await this._hass.callService(
         "openframe",

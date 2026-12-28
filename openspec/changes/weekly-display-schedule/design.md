@@ -69,6 +69,12 @@ give no block are kept as typed beside the week, not in it, so the edited week a
 a time field redraws only the grid and the messages: browsers report a change after each typed digit, and a new field
 would lose the place in it.
 
+Hidden dim times, short blocks, keys and the fields' errors follow openframe's change `webadmin-review-fixes-2`, with its
+`pressMode`, `keyAction` and `dropUnfitDims`. The rows get the pointer events instead of the blocks, because a press
+beside a short block does not hit it. A refusal of the frame marks no field: Home Assistant's error names only the day.
+The dialog stands at the top of the page: centered, it moved up when the selected block's fields appeared, and the second
+tap of a double tap hit another day.
+
 ## Risks / Trade-offs
 
 - [Two copies of the rules (Python and JavaScript) drift from openframe] → both use the contract's limit; their
