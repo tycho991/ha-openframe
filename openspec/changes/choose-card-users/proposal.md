@@ -8,17 +8,22 @@ administrators of the whole Home Assistant or to pair each of their browsers wit
 
 ## What Changes
 
-- **An option per frame**, "Allow all users to change photos and the week plan". It is off by default, so nothing changes
-  with the update. Only administrators can change it, in the integration's options.
-- While it is on, every user who may control the frame in Home Assistant sees the three buttons on that frame's card and
-  can use them.
-- The integration checks the same option for the calls behind the buttons: `openframe.set_photo_crop`,
+- **Two options per frame** for who may change photos and the week plan besides administrators: a list of the accounts
+  without administrator rights, to be ticked one by one, and a switch "All users". The list is empty and the switch off
+  at first, so nothing changes with the update. Only administrators can change them, in the integration's options.
+- An allowed user sees the three buttons on that frame's card and can use them. With the list, any other account, such
+  as one for guests or a wall tablet, and every account added later, stays without them. With "All users" they get them
+  too.
+- The integration checks the same options for the calls behind the buttons: `openframe.set_photo_crop`,
   `openframe.set_photo_hidden`, `openframe.set_display_schedule`, and the card's reading of the photo and the week.
-- Deleting, uploading and commenting photos, hiding albums and `openframe.get_display_schedule` stay with administrators.
+- Deleting, uploading and commenting photos, hiding albums and `openframe.get_display_schedule` stay with
+  administrators.
 
 ### Out of scope
 
-- Choosing single users or single buttons; the owner decided on one switch for everyone and all three functions.
+- Choosing single buttons: an allowed user gets all three functions.
+- Recognizing guests automatically. To Home Assistant a guest's account is one like any other; to leave guests out, use
+  the list.
 - Other rights in Home Assistant. The frame's entities, such as display and pause, follow Home Assistant's rights as
   before.
 
@@ -26,7 +31,7 @@ administrators of the whole Home Assistant or to pair each of their browsers wit
 
 ### New Capabilities
 
-- `card-access`: who may use the card's functions that change photos and the week plan, and the option that decides it.
+- `card-access`: who may use the card's functions that change photos and the week plan, and the options that decide it.
 
 ### Modified Capabilities
 
