@@ -64,13 +64,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(OpenframeImageView())
     async_setup_websocket(hass)
     integration = await async_get_integration(hass, DOMAIN)
-    # Without cache headers the browser asks again on each page load: the card imports its model
-    # without the version parameter, and a cached model must not outlive an update
+    # The version is part of the path, not a parameter of the card's module alone: the card imports
+    # its other modules relative to itself, and without cache headers a browser may keep a file for
+    # a tenth of its age without asking. A new card with an old module does not load at all.
+    url = f"{STATIC_URL}/{integration.version}"
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), False)]
+        [StaticPathConfig(url, str(Path(__file__).parent / "frontend"), False)]
     )
-    # The version busts the browser's cache of the card after an update
-    add_extra_js_url(hass, f"{STATIC_URL}/{CARD_MODULE}?v={integration.version}")
+    add_extra_js_url(hass, f"{url}/{CARD_MODULE}")
     return True
 
 
