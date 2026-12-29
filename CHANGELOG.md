@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/tycho991/ha-openframe/compare/v0.6.0...v0.6.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* load the card after an update although the browser holds old modules ([#39](https://github.com/tycho991/ha-openframe/issues/39)) ([bd921ba](https://github.com/tycho991/ha-openframe/commit/bd921ba5af014cb49eee332e378eb3d1c5024d5c))
+
 ## [0.6.0](https://github.com/tycho991/ha-openframe/compare/v0.5.1...v0.6.0) (2026-12-28)
 
 
