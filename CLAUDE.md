@@ -33,7 +33,9 @@ messages. The only German texts are the translations users see in
   500 characters.
 - Both translation files have the same keys; a test checks this.
 - The dashboard card (`custom_components/openframe/frontend/`) is plain JavaScript without a build
-  step or npm dependency; `node --test 'tests/frontend/*.test.mjs'` must be green.
+  step or npm dependency; `node --test 'tests/frontend/*.test.mjs'` must be green. `dialogs.test.mjs`
+  measures the dialogs in an installed Chrome (`CHROME` names another binary) and is skipped without
+  one, but not in CI.
 - GitHub Actions: pin every `uses:` to a full 40-character commit SHA with a `# vX.Y.Z` comment;
   an action whose maintainers document a branch instead of releases (hassfest, `hacs/action`)
   carries the branch name (`# master`, `# main`). Give every checkout `persist-credentials: false`,

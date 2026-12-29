@@ -35,6 +35,9 @@ The implementation waits for an openframe release with `displaySchedule.week`. I
   corrects them in the web UI. Verify: `node --test` cases for the model; in Chromium, Firefox and WebKit: every scenario
   of the four requirements.
 
+- [x] 3.5 Both dialogs of the card keep clear of the phone's status bar, navigation bar and camera cutout. Verify:
+  `node --test` measures both dialogs in an installed Chrome, on phones upright and on their side, a tablet and a computer.
+
 ## 4. Documentation and checks
 
 - [x] 4.1 README: the two actions with a YAML example that copies one frame's week to another, and the week plan on

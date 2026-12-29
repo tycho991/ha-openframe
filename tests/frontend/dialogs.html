@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>One dialog of the card, for dialogs.test.mjs</title>
+<style>body { margin: 0; font: 14px sans-serif; }</style>
+<script type="module">
+  // Opens the dialog the query names, with the space Home Assistant's page keeps for the system
+  // bars, and leaves its place on the root element. The page is an iframe of the tested screen.
+  import "/frontend/crop-editor.js";
+  import "/frontend/week-editor.js";
+  import { strings } from "/frontend/model.js";
+
+  const query = new URLSearchParams(location.search);
+  const root = document.documentElement;
+  for (const side of ["top", "right", "bottom", "left"]) {
+    if (query.has(side)) {
+      root.style.setProperty(`--safe-area-inset-${side}`, `${query.get(side)}px`);
+    }
+  }
+
+  const text = strings("de");
+  const day = { windows: ["07:00-22:00"], dimAt: null };
+  const week = Object.fromEntries(
+    ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((d) => [d, day]),
+  );
+  const open = {
+    week() {
+      const editor = document.createElement("openframe-week-editor");
+      document.body.append(editor);
+      const connection = {
+        subscribeMessage: async (receive) => {
+          receive({ week, enabled: true, timeZone: "Europe/Berlin" });
+          return () => {};
+        },
+      };
+      editor.open({ hass: { connection }, deviceId: "frame", text, language: "de" });
+      return editor;
+    },
+    crop() {
+      const editor = document.createElement("openframe-crop-editor");
+      document.body.append(editor);
+      // A frame in portrait makes the highest dialog
+      const photo = { width: 3000, height: 4000, url: "data:,", path: "holiday/1.jpg", crop: null };
+      const data = { photo, screen: { width: 600, height: 1024 }, fillMode: "fit" };
+      editor.open({ hass: {}, deviceId: "frame", data, text });
+      return editor;
+    },
+  };
+
+  const dialog = open[query.get("dialog")]().shadowRoot.querySelector("dialog");
+  const { left, top, right, bottom } = dialog.getBoundingClientRect();
+  root.dataset.place = JSON.stringify({
+    left, top, right, bottom,
+    rows: dialog.querySelectorAll("[data-day]").length,
+    sideways: dialog.scrollWidth > dialog.clientWidth,
+  });
+</script>
