@@ -95,7 +95,7 @@ Without a photo ID, a photo action SHALL act on the photo the frame shows at the
 - **THEN** the frame shows no photo of `holiday/2024` from the next change on, and the other albums of `holiday` stay visible
 
 ### Requirement: Photo actions for administrators
-Photo and album actions SHALL be allowed for Home Assistant administrators and for automations and scripts, and SHALL be refused for a signed-in user without administrator rights.
+Photo and album actions SHALL be allowed for Home Assistant administrators and for automations and scripts, and SHALL be refused for a signed-in user without administrator rights. `openframe.set_photo_hidden` and `openframe.set_photo_crop` SHALL also be allowed for such a user on a frame whose options allow it (`card-access`).
 
 #### Scenario: Non-admin user
 - **WHEN** a user without administrator rights calls `openframe.delete_photo` from the developer tools
