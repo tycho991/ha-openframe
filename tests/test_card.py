@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
+from urllib.parse import urljoin
 
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -12,7 +14,9 @@ from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 from tests.conftest import mock_entry
 from tests.fake_frame import FRAME_ID, FakeFrame
 
-MANIFEST = Path(__file__).parent.parent / "custom_components/openframe/manifest.json"
+INTEGRATION = Path(__file__).parent.parent / "custom_components/openframe"
+MANIFEST = INTEGRATION / "manifest.json"
+FRONTEND = INTEGRATION / "frontend"
 
 
 async def test_card_registered_once_with_the_version(
@@ -46,10 +50,21 @@ async def test_card_registered_once_with_the_version(
         for frame in frames:
             await frame.stop()
 
-    assert frontend == [("added", f"/openframe_static/openframe-card.js?v={version}")]
+    base = f"/openframe_static/{version}/"
+    assert frontend == [("added", f"{base}openframe-card.js")]
 
+    # Every module the card imports has the version in its address as well: a browser that still
+    # holds a module of the version before must not combine it with the new card
     client = await hass_client()
-    for module in ("openframe-card.js", "model.js"):
-        response = await client.get(f"/openframe_static/{module}")
-        assert response.status == 200, module
+    urls = [f"{base}openframe-card.js"]
+    for url in urls:
+        assert url.startswith(base)
+        response = await client.get(url)
+        assert response.status == 200, url
         assert "javascript" in response.headers["Content-Type"]
+        for path in re.findall(
+            r'^(?:import|\} from|import .* from) "(.+)";$', await response.text(), re.M
+        ):
+            if (imported := urljoin(url, path)) not in urls:
+                urls.append(imported)
+    assert {url.removeprefix(base) for url in urls} == {path.name for path in FRONTEND.iterdir()}
