@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/tycho991/ha-openframe/compare/v0.6.1...v0.6.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep the card's dialogs clear of the phone's status and navigation bar ([#41](https://github.com/tycho991/ha-openframe/issues/41)) ([8bdf116](https://github.com/tycho991/ha-openframe/commit/8bdf116c5d187a13f0726c02b4dcad401a9e0bb0))
+
 ## [0.6.1](https://github.com/tycho991/ha-openframe/compare/v0.6.0...v0.6.1) (2026-12-29)
 
 
