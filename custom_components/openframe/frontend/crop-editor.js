@@ -7,6 +7,7 @@
 // It keeps the photo it was opened for: the WebSocket answer is read once.
 
 import { ZOOM_STEP, changeCrop, editorView, pinch, wheelFactor } from "./crop-model.js";
+import { CLEAR_OF_BARS } from "./dialog.js";
 import { errorText } from "./model.js";
 
 // The frame's share of the stage's width at most, and the stage's height around the frame
@@ -14,15 +15,18 @@ const FRAME_WIDTH = 0.7;
 const STAGE_HEIGHT = 1.5;
 
 const STYLE = `
-  dialog {
+  dialog {${CLEAR_OF_BARS}
     border: 0; border-radius: 12px; padding: 16px; box-sizing: border-box;
-    width: min(1100px, calc(100vw - 16px)); max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
+    width: min(1100px, calc(var(--room-width) - 16px)); max-width: calc(var(--room-width) - 16px);
+    max-height: calc(var(--room-height) - 16px);
     background: var(--card-background-color, #fff); color: var(--primary-text-color, #000);
   }
   dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   @media (max-width: 600px) {
-    dialog { padding: 8px; width: calc(100vw - 8px); max-width: calc(100vw - 8px); }
+    dialog {
+      padding: 8px;
+      width: calc(var(--room-width) - 8px); max-width: calc(var(--room-width) - 8px);
+    }
   }
   h2 { margin: 0 0 4px; font-size: 1.2em; font-weight: 500; }
   .hint { margin: 0 0 12px; color: var(--secondary-text-color, #666); font-size: 0.9em; }

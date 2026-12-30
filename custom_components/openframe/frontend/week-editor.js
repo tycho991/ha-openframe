@@ -3,6 +3,7 @@
 // sends the input. It reads the week through `openframe/subscribe_display_schedule`, so a change
 // made elsewhere reaches it within one poll, and saves it with `openframe.set_display_schedule`.
 
+import { CLEAR_OF_BARS } from "./dialog.js";
 import { errorText, fill } from "./model.js";
 import {
   DAYS,
@@ -40,10 +41,10 @@ const DRAG_MIN = 4;
 const STYLE = `
   [hidden] { display: none !important; }
   /* At the top, not centered: it grows when a block is selected, and the rows must stay in place */
-  dialog {
+  dialog {${CLEAR_OF_BARS}
     margin: 40px auto auto; border: 0; border-radius: 12px; padding: 16px; box-sizing: border-box;
-    width: min(900px, calc(100vw - 16px)); max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 80px);
+    width: min(900px, calc(var(--room-width) - 16px)); max-width: calc(var(--room-width) - 16px);
+    max-height: calc(var(--room-height) - 80px);
     background: var(--card-background-color, #fff); color: var(--primary-text-color, #000);
     --accent: var(--primary-color, #03a9f4); --outline: var(--divider-color, #ccc);
     --danger: var(--error-color, #db4437); --muted: var(--secondary-text-color, #666);
@@ -51,8 +52,9 @@ const STYLE = `
   dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   @media (max-width: 600px) {
     dialog {
-      margin-top: 8px; padding: 8px; width: calc(100vw - 8px); max-width: calc(100vw - 8px);
-      max-height: calc(100dvh - 16px);
+      margin-top: 8px; padding: 8px;
+      width: calc(var(--room-width) - 8px); max-width: calc(var(--room-width) - 8px);
+      max-height: calc(var(--room-height) - 16px);
     }
   }
   h2 { margin: 0 0 8px; font-size: 1.2em; font-weight: 500; }

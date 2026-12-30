@@ -112,3 +112,14 @@ If the frame's week changes while the dialog has unsaved edits, the dialog SHALL
 #### Scenario: Changed in the web UI
 - **WHEN** the dialog has unsaved edits and someone saves another week in the frame's web UI
 - **THEN** the edits stay, and a notice offers to discard them and load the frame's week
+
+### Requirement: Dialogs clear of the system bars
+The week plan and the crop editor SHALL keep clear of the space that Home Assistant's page reserves for the phone's status bar, navigation bar and camera cutout, on every side and in both orientations. A dialog higher than the remaining space SHALL scroll inside it.
+
+#### Scenario: Week plan in the app
+- **WHEN** a user opens the week plan in Home Assistant's app on a phone whose status bar lies over the page
+- **THEN** the dialog's title is below the status bar
+
+#### Scenario: Phone on its side
+- **WHEN** the phone is on its side, with the camera cutout on the left, and the user opens the crop editor
+- **THEN** the whole dialog is right of the cutout and between the bars, and its content scrolls
