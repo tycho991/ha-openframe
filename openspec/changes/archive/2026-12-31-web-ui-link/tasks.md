@@ -32,7 +32,7 @@
 
 ## 5. Real setup (only with the owner's consent)
 
-- [ ] 5.1 After the release, on the owner's Home Assistant: the button opens the frame's web UI from a desktop browser
+- [x] 5.1 After the release, on the owner's Home Assistant: the button opens the frame's web UI from a desktop browser
   and from the companion app on a phone in the home network, and a browser without a pairing shows the pairing dialog
   (`dashboard-card` › Link to the web UI › Open the web UI, › Browser not yet paired). Verify: the result is noted in
   the private findings list if anything differs, without addresses.
